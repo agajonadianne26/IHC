@@ -2738,6 +2738,7 @@
     }
 
     const isAdmin = currentUser.role === 'admin';
+    if (isAdmin) currentUser.name = 'admin';
     if (!isAdmin && currentUser.role !== 'inventory_admin') {
       window.location.href = currentUser.role === 'clerk'
         ? 'clerk-dashboard.html'

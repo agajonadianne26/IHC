@@ -107,7 +107,7 @@ CREATE TABLE `officers` (
 --
 
 INSERT INTO `officers` (`id`, `name`, `role`, `email`) VALUES
-(1, 'Jeremy Cantalejo', 'admin', 'admin@ihc.com'),
+(1, 'admin', 'admin', 'admin@ihc.com'),
 (2, 'Ana Reyes', 'clerk', 'ana@ihc.com'),
 (3, 'Mark Cruz', 'clerk', 'mark@ihc.com'),
 (4, 'Jessica Lim', 'clerk', 'jessica@ihc.com');

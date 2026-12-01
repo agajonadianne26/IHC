@@ -21,7 +21,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_officers_email ON officers (email);
 -- (rather than UPDATE for IDs 1 and 2) also works when an older or partial
 -- database has an empty officers table.
 INSERT INTO officers (id, full_name, role, email, password_hash) VALUES
-  (1, 'Jeremy Cantalejo', 'admin',  'admin@ihc.com',   '$2y$10$BL9dLew5Rpc5hX/HKk3l7O4/6iqVbAlm3J7ubMOYR4JwgjwIOfSBi'),
+  (1, 'admin',            'admin',  'admin@ihc.com',   '$2y$10$BL9dLew5Rpc5hX/HKk3l7O4/6iqVbAlm3J7ubMOYR4JwgjwIOfSBi'),
   (2, 'Ana Reyes',        'clerk', 'ana@ihc.com',     '$2y$10$6UYqdMxkJc8llZc34FO7A.WTxPliEGwnIHVv/kL9whScON4McXXbe'),
   (3, 'Mark Cruz',        'clerk', 'mark@ihc.com',    '$2y$10$6UYqdMxkJc8llZc34FO7A.WTxPliEGwnIHVv/kL9whScON4McXXbe'),
   (4, 'Jessica Lim',      'clerk', 'jessica@ihc.com', '$2y$10$6UYqdMxkJc8llZc34FO7A.WTxPliEGwnIHVv/kL9whScON4McXXbe')

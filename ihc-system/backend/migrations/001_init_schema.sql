@@ -68,7 +68,7 @@ CREATE INDEX idx_notification_logs_installment_day
 
 -- Seed officers (ID 1 = admin, 2-4 = billing clerks, matching mock login)
 INSERT INTO officers (id, name, role, email) VALUES
-  (1, 'Jeremy Cantalejo', 'admin', 'admin@ihc.com'),
+  (1, 'admin', 'admin', 'admin@ihc.com'),
   (2, 'Ana Reyes',       'clerk', 'ana@ihc.com'),
   (3, 'Mark Cruz',        'clerk', 'mark@ihc.com'),
   (4, 'Jessica Lim',      'clerk', 'jessica@ihc.com')

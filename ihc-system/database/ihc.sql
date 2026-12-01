@@ -3586,7 +3586,7 @@ CREATE TABLE `officers` (
 --
 
 INSERT INTO `officers` (`id`, `full_name`, `role`, `email`, `password_hash`, `must_change_password`, `officer_code`) VALUES
-(1, 'Jeremy Cantalejo', 'admin', 'admin@ihc.com', '$2y$10$BL9dLew5Rpc5hX/HKk3l7O4/6iqVbAlm3J7ubMOYR4JwgjwIOfSBi', 0, NULL),
+(1, 'admin', 'admin', 'admin@ihc.com', '$2y$10$BL9dLew5Rpc5hX/HKk3l7O4/6iqVbAlm3J7ubMOYR4JwgjwIOfSBi', 0, NULL),
 (5, 'Rea', 'inventory_admin', 'rea@ihc.com', '$2y$10$3UOBUc6oDGGOw9/3/5RzxOwOvLf6b.k/ticpokdx0gbjX94cQcwx2', 0, NULL),
 (6, 'AJ', 'clerk', 'bagasbasadrian24@gmail.com', '$2y$10$G4wdPmow3auvftQgnpkrKuRwsakkCT.J/K.EgVdcTAybAICI2BmIS', 0, 'AJ'),
 (7, 'CELLINI', 'clerk', 'celliniihc@imperial.com', '$2y$10$VbMoc2gVhLO58yjpYS7C/uuftrCJw7grsXWlZXYTixedp7vac2Isy', 0, 'CELLINI'),
