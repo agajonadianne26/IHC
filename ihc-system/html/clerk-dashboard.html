@@ -143,6 +143,9 @@
     .imp-drop strong { font-size: 13px; }
     .imp-drop small { font-size: 11px; color: var(--text-muted); }
     .imp-drop input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .imp-template { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+    .imp-template .imp-btn-sm { margin-right: 0; height: 32px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+    .imp-template small { font-size: 11px; color: var(--text-muted); line-height: 1.45; }
     .imp-fix { margin-top: 8px; padding: 8px; border: 1px dashed #fcd34d; border-radius: 8px; background: #fffbeb; min-width: 300px; }
     .imp-fix-tip { font-size: 11px; color: #92400e; line-height: 1.45; margin-bottom: 6px; }
     .imp-fix-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; }
@@ -2311,13 +2314,17 @@
                 <small>.xlsx or .csv — the collection officer workbook</small>
                 <input type="file" id="impFile" accept=".xlsx,.xls,.csv">
               </label>
+              <div class="imp-template">
+                <button type="button" class="imp-btn-sm" id="impTemplateBtn"><i data-lucide="download" style="width:14px;height:14px;"></i>Download floating candidates template</button>
+                <small>Blank workbook with the columns this import expects. Fill in the accounts that have no monthly amount yet, then choose the completed file above.</small>
+              </div>
               <details class="imp-help">
                 <summary>How the import works</summary>
               <ul class="imp-rules">
                 <li>Each account is imported as an <strong>opening balance</strong> as of the workbook's latest <em>AR Balance as of &hellip;</em> month, with its monthly amount and any arrears as overdue months.</li>
                 <li>Collections already recorded for that month are added as payments (OR shows <em>FOR OR</em> when not yet issued).</li>
                 <li>Only rows whose <em>Collection Officer</em> is your officer code are accepted. Rows already in the system are skipped.</li>
-                <li>Email and cellphone are optional here. Accounts without them get no reminders until you complete them below.</li>
+                <li>Email and cellphone from the workbook are saved with each account (you can correct them in Step 2). Accounts with no valid contact details get no reminders until you complete them below.</li>
                 <li>Every import becomes a batch <strong>For Verification</strong> (Step 3): edit or undo it there, then Confirm when it is correct.</li>
               </ul>
               </details>
@@ -5958,6 +5965,58 @@
       throw new Error('No sheet with an "AR Balance as of …" column was found in this file.');
     }
 
+    // Blank workbook the clerk can fill in and re-upload. Headers/column order
+    // mirror docs/floating_candidates_template.xlsx (the collection officer
+    // template with the AJ CODE column removed) so the same importer accepts it.
+    const IMP_TEMPLATE_FILE = '../docs/floating_candidates_template.xlsx';
+    const IMP_TEMPLATE_DOWNLOAD = 'floating_candidates_template.xlsx';
+    const IMP_TEMPLATE_HEADERS = [
+      'buyers code', "Buyer's Name (LAST NAME, FIRST NAME)", 'Email', 'Cellphone',
+      'Branch', 'Company', 'Collection Officer', 'Project', 'PHASE', 'Blk', 'Lot',
+      'Due Date', 'Last Due Date Paid', 'Actual due November', 'Total Due November',
+      'For Collection', 'Receivable status', 'Status', 'AR Balance as of November 2026', 'Remarks'
+    ];
+
+    function impSaveBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    async function impDownloadTemplate() {
+      // Serve the real template from docs/ so the download is byte-for-byte the
+      // same workbook the collection officers use (styled header, frozen row,
+      // peso number format on the AR Balance column). Only fall back to a
+      // SheetJS-built copy if that file cannot be fetched.
+      try {
+        const res = await fetch(IMP_TEMPLATE_FILE, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        if (blob.size < 100) throw new Error('Template file is empty.');
+        impSaveBlob(blob, IMP_TEMPLATE_DOWNLOAD);
+        return;
+      } catch (err) {
+        console.warn('Could not fetch the template file; building it locally instead.', err);
+      }
+      if (typeof XLSX === 'undefined') {
+        showToast('The spreadsheet writer did not load. Check the internet connection and reload the page.', 'info');
+        return;
+      }
+      const rows = [IMP_TEMPLATE_HEADERS];
+      for (let i = 0; i < 49; i++) rows.push([]); // 50-row sheet like the original template
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = [13, 38, 25.88671875, 26.109375, 12, 12, 20, 27, 18, 12, 12, 12, 20, 21, 20, 20, 19, 28, 32, 37].map(wch => ({ wch }));
+      ws['!autofilter'] = { ref: 'A1:T50' };
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'AJ Float Candidates');
+      XLSX.writeFile(wb, IMP_TEMPLATE_DOWNLOAD);
+    }
+
     const impEmailOk = (v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
     const impPhoneOk = (v) => {
       let d = String(v || '').replace(/\D/g, '');
@@ -5973,7 +6032,7 @@
     const impIsUpdate = (r) => !!(r.update && !r.update.unchanged);
 
     function impRowState(r) {
-      if (!impState.rows[r.n]) impState.rows[r.n] = { include: r.level !== 'error' && !impUnchanged(r), email: '', phone: '', balance: '', monthly: '', firstDue: '' };
+      if (!impState.rows[r.n]) impState.rows[r.n] = { include: r.level !== 'error' && !impUnchanged(r), email: r.email || '', phone: r.phone || '', balance: '', monthly: '', firstDue: '' };
       return impState.rows[r.n];
     }
 
@@ -6477,6 +6536,8 @@
     (function wireImportPage() {
       const fileEl = document.getElementById('impFile');
       if (!fileEl) return;
+
+      document.getElementById('impTemplateBtn').addEventListener('click', impDownloadTemplate);
 
       fileEl.addEventListener('change', async () => {
         const file = fileEl.files && fileEl.files[0];

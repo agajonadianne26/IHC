@@ -166,6 +166,10 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         foreach ($H as $i => $h) if ($i > $after && $h === $name) return $i;
         return null;
     };
+    $findAny = function (array $names) use ($find): ?int {
+        foreach ($names as $name) { $i = $find($name); if ($i !== null) return $i; }
+        return null;
+    };
 
     // Cutoff = the LAST "AR Balance as of <Month> <Year>" column.
     $arIdx = null; $cutY = 0; $cutM = 0;
@@ -180,6 +184,8 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
     $c = [
         'code'       => $find('AJ CODE'),
         'buyer'      => $find('BUYERS CODE'),
+        'email'      => $findAny(['EMAIL', 'EMAIL ADDRESS', 'E-MAIL']),
+        'phone'      => $findAny(['CELLPHONE', 'CELLPHONE NO', 'CELLPHONE NUMBER', 'MOBILE', 'MOBILE NO', 'MOBILE NUMBER', 'CONTACT NO', 'CONTACT NUMBER']),
         'branch'     => $find('BRANCH'),
         'company'    => $find('COMPANY'),
         'officer'    => $find('COLLECTION OFFICER'),
@@ -245,7 +251,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
     // is already in the system becomes an UPDATE (Excel wins) instead of an error.
     $existingInfo = [];
     foreach ($pdo->query('SELECT id, officer_id, is_legacy, opening_balance, opening_balance_as_of, monthly_amortization,
-                                 needs_monthly, start_date, account_status, account_remarks, legacy_data
+                                 needs_monthly, start_date, account_status, account_remarks, legacy_data, email, cellphone_number
                           FROM contracts WHERE is_legacy = 1') as $e) {
         $existingInfo[(int)$e['id']] = $e;
     }
@@ -328,6 +334,22 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         $arrears = imp_num($cell($cells, $c['arrears'])) ?? 0.0;
         $lastPaid = imp_date($cell($cells, $c['lastPaid']));
         $rsDate = imp_date($cell($cells, $c['rsDate']));
+
+        // Contact details are optional in the workbook, but when present they
+        // are saved on the account (reminders / SMS / client portal need them).
+        // Bad values are cleared and reported so the clerk can fix them in the
+        // preview's Email / Cellphone inputs instead of blocking the import.
+        $email = strtolower(imp_str($cell($cells, $c['email'])));
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $issues[] = 'Email "' . $email . '" in the Excel is invalid; left blank — type a valid one in the Email column.';
+            $email = '';
+        }
+        $email = mb_substr($email, 0, 255);
+        $phone = imp_phone(imp_str($cell($cells, $c['phone'])));
+        if ($phone === null) {
+            $issues[] = 'Cellphone in the Excel is not an 11-digit mobile number; left blank — type a valid one in the Cellphone column.';
+            $phone = '';
+        }
 
         if ($name === '') $errors[] = 'No buyer name.';
         if ($rowOfficer === '') {
@@ -522,6 +544,14 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
                 if ((int)$ex['needs_monthly'] !== ($errors && count($errors) === $soft ? 1 : 0)) {
                     $changes[] = $errors && count($errors) === $soft ? 'Becomes "Needs monthly".' : 'No longer "Needs monthly".';
                 }
+                // Contacts newly filled in the Excel are applied on re-upload;
+                // a blank Excel cell never wipes a contact already on file.
+                if ($email !== '' && strtolower(trim((string)($ex['email'] ?? ''))) !== $email) {
+                    $changes[] = 'Email → ' . $email . '.';
+                }
+                if ($phone !== '' && (string)($ex['cellphone_number'] ?? '') !== $phone) {
+                    $changes[] = 'Cellphone → ' . $phone . '.';
+                }
                 $oldRaw = json_decode((string)$ex['legacy_data'], true) ?: [];
                 if (!$changes && $oldRaw != $raw) $changes[] = 'Other Excel details changed (due, arrears, status…).';
                 $update = ['contractId' => $existingId, 'mode' => $mode, 'changes' => $changes, 'unchanged' => !$changes,
@@ -553,6 +583,8 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             'info' => $info,
             'legacyCode' => $legacyCode !== '' ? mb_substr($legacyCode, 0, 30) : null,
             'buyerCode' => imp_str($cell($cells, $c['buyer'])) ?: null,
+            'email' => $email,
+            'phone' => $phone,
             'clientName' => mb_substr($name, 0, 255),
             'propertyAddress' => mb_substr($propertyAddress, 0, 500),
             'project' => $project,
@@ -1278,9 +1310,9 @@ try {
         if ($r['existingContractId']) {
             $alreadyIn++;
             if ($include && $r['level'] !== 'error' && !empty($r['update']) && empty($r['update']['unchanged'])) {
-                $email = strtolower(trim((string)($ov['email'] ?? '')));
+                $email = strtolower(trim((string)($ov['email'] ?? $r['email'] ?? '')));
                 if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) { $problems[] = 'Row ' . $r['n'] . ': invalid email.'; continue; }
-                $phone = imp_phone((string)($ov['phone'] ?? ''));
+                $phone = imp_phone((string)($ov['phone'] ?? $r['phone'] ?? ''));
                 if ($phone === null) { $problems[] = 'Row ' . $r['n'] . ': cellphone must be 09XXXXXXXXX.'; continue; }
                 $r['email'] = $email;
                 $r['phone'] = $phone;
@@ -1301,9 +1333,9 @@ try {
         }
         if (!$include) continue;
         if ($r['level'] === 'error') { $problems[] = 'Row ' . $r['n'] . ': ' . implode(' ', $r['errors']); continue; }
-        $email = strtolower(trim((string)($ov['email'] ?? '')));
+        $email = strtolower(trim((string)($ov['email'] ?? $r['email'] ?? '')));
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) { $problems[] = 'Row ' . $r['n'] . ': invalid email.'; continue; }
-        $phone = imp_phone((string)($ov['phone'] ?? ''));
+        $phone = imp_phone((string)($ov['phone'] ?? $r['phone'] ?? ''));
         if ($phone === null) { $problems[] = 'Row ' . $r['n'] . ': cellphone must be 09XXXXXXXXX.'; continue; }
         $r['email'] = $email;
         $r['phone'] = $phone;
