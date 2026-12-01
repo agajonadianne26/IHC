@@ -1679,28 +1679,6 @@
   html[data-theme="dark"] .btn-primary.btn-white:hover { background: #1f2d52; }
   html[data-theme="dark"] .filter-tabs { background: #111a31; }
 
-  /* ===== FIX: Reports tab rows turning white on hover ===== */
-  html[data-theme="dark"] #duesReportAdmin tr:hover,
-  html[data-theme="dark"] #duesReportAdmin tr:hover > td,
-  html[data-theme="dark"] #duesReportAdmin tr:hover > th,
-  html[data-theme="dark"] #duesReportAdmin li:hover,
-  html[data-theme="dark"] #duesReportAdmin [class*="row"]:hover,
-  html[data-theme="dark"] #duesReportAdmin [class*="item"]:hover {
-    background: rgba(212, 175, 55, 0.10) !important;   /* soft gold tint */
-    color: var(--text-primary) !important;
-  }
-  html[data-theme="dark"] #duesReportAdmin tr:hover small,
-  html[data-theme="dark"] #duesReportAdmin tr:hover span:not(.row-status):not([class*="badge"]):not([class*="pill"]) {
-    color: inherit;
-  }
-
-  /* Same protection for every other table in dark mode */
-  html[data-theme="dark"] .data-table tbody tr:hover,
-  html[data-theme="dark"] .data-table tbody tr:hover td {
-    background: rgba(212, 175, 55, 0.10) !important;
-    color: var(--text-primary) !important;
-  }
-
   /* Gold buttons get a soft gradient (white/outline buttons excluded) */
   html[data-theme="dark"] .btn-primary:not(.btn-white),
   html[data-theme="dark"] .btn-remind,
@@ -2738,7 +2716,6 @@
     }
 
     const isAdmin = currentUser.role === 'admin';
-    if (isAdmin) currentUser.name = 'admin';
     if (!isAdmin && currentUser.role !== 'inventory_admin') {
       window.location.href = currentUser.role === 'clerk'
         ? 'clerk-dashboard.html'
