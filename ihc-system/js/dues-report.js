@@ -116,6 +116,12 @@
   .dues-modal-foot .dues-pager { padding:0; }
   .dues-modal-empty { text-align:center; padding:34px; color:#94a3b8; }
   @media (max-width:720px) { .dues-modal-box { width:calc(100% - 16px); margin:2vh auto; max-height:96vh; } }
+  .dues-kpi-links { margin-top:10px; display:flex; gap:6px; flex-wrap:wrap; }
+  .dues-kpi .dues-kpi-link { display:inline-block; margin:0; font-size:10px; font-weight:600; padding:3px 8px; border-radius:6px; text-decoration:none; transition:background .18s ease, border-color .18s ease; }
+  .dues-kpi .dues-kpi-link:nth-child(1) { background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; }
+  .dues-kpi .dues-kpi-link:nth-child(1):hover { background:#dbeafe; border-color:#93c5fd; }
+  .dues-kpi .dues-kpi-link:nth-child(2) { background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; }
+  .dues-kpi .dues-kpi-link:nth-child(2):hover { background:#d1fae5; border-color:#6ee7b7; }
   /* ---- Dark mode -------------------------------------------------------
      The admin dashboard sets html[data-theme="dark"] and repaints the dues
      host with inline styles, but the details modal lives on <body> outside
@@ -187,7 +193,14 @@
   html[data-theme="dark"] .dues-modal-x { background:var(--bg-input, #111a31); color:var(--text-secondary, #aab3c8); }
   html[data-theme="dark"] .dues-modal-x:hover { background:var(--bg-main, #0f1a30); color:var(--text-primary, #f5f0e1); }
   html[data-theme="dark"] .dues-modal .dues-table { background:transparent; }
+    html[data-theme="dark"] .dues-kpi .dues-kpi-link:nth-child(1) { background:rgba(59,130,246,.16); color:#93c5fd; border-color:rgba(59,130,246,.45); }
+  html[data-theme="dark"] .dues-kpi .dues-kpi-link:nth-child(1):hover { background:rgba(59,130,246,.28); }
+  html[data-theme="dark"] .dues-kpi .dues-kpi-link:nth-child(2) { background:rgba(16,185,129,.16); color:#6ee7b7; border-color:rgba(16,185,129,.45); }
+  html[data-theme="dark"] .dues-kpi .dues-kpi-link:nth-child(2):hover { background:rgba(16,185,129,.28); }
+  
+  
   `;
+  
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const php = (n) => '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -747,6 +760,10 @@ const state = {
     '<span>' + esc(c.sub) + '</span>' +
     (c.meter != null ? '<div class="meter"><i style="width:' + Math.min(100, c.meter) + '%"></i></div>' : '') +
     (c.action ? '<span class="dues-kpi-more">View accounts ›</span>' : '') +
+    '<div class="dues-kpi-links">' +
+      '<a class="dues-kpi-link" href="../php/filtered-dues-list.php?type=has_payment">Last Payment Date</a>' +
+      '<a class="dues-kpi-link" href="../php/filtered-dues-list.php?type=reserved">Last Reserved Date</a>' +
+    '</div>' +
   '</div>'
 ).join('');
 
