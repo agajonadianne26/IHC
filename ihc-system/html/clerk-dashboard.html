@@ -2047,6 +2047,11 @@
               <p>Filtered to your assigned accounts only</p>
             </div>
             <div class="table-tools">
+              <select id="clientAddedSort" aria-label="Sort assigned clients by date added"
+                      style="height:34px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 10px; font-size:11px; font-family:inherit; background:var(--bg-input); color:var(--text-primary);">
+                <option value="newest">Recently added</option>
+                <option value="oldest">Oldest added</option>
+              </select>
               <div class="table-search">
                 <i data-lucide="search"></i>
                 <input type="text" id="tableSearch" placeholder="Search client or contract ID...">
@@ -3033,7 +3038,7 @@
   <script src="../js/portal-store.js"></script>
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
-  <script src="../js/dues-report.js?v=21"></script>
+  <script src="../js/dues-report.js?v=22"></script>
   <script src="../js/clerk-reports.js?v=7"></script>
   <!-- SheetJS: reads the collection workbook in the browser for Import Accounts -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -3195,6 +3200,7 @@
     ========================================== */
     const tableBody = document.getElementById('tableBody');
     const searchInput = document.getElementById('tableSearch');
+    const clientAddedSort = document.getElementById('clientAddedSort');
     const filterTabs = document.querySelectorAll('.filter-tab');
     let activeFilter = 'all';
     const CLIENTS_PER_PAGE = 25;
@@ -3292,11 +3298,23 @@
         const mf = activeFilter === 'all' || c.status === activeFilter;
         return ms && mf;
       });
+      const sortOrder = clientAddedSort.value;
+      filtered.sort((a, b) => {
+        const aTime = Date.parse(a.createdAt || '');
+        const bTime = Date.parse(b.createdAt || '');
+        const aHasDate = Number.isFinite(aTime);
+        const bHasDate = Number.isFinite(bTime);
+        if (aHasDate !== bHasDate) return aHasDate ? -1 : 1;
+        if (aHasDate && aTime !== bTime) return sortOrder === 'oldest' ? aTime - bTime : bTime - aTime;
+        const idOrder = Number(a.contractId) - Number(b.contractId);
+        return sortOrder === 'oldest' ? idOrder : -idOrder;
+      });
       renderTable(filtered);
       updateCounts();
     };
 
     searchInput.addEventListener('input', () => { clientsPage = 1; applyFilters(); });
+    clientAddedSort.addEventListener('change', () => { clientsPage = 1; applyFilters(); });
 
     filterTabs.forEach(tab => {
       tab.addEventListener('click', () => {
@@ -3346,6 +3364,7 @@
           : (c.nextType === 'needs_monthly' ? 'Needs monthly (set on Import page)' : 'Downpayment'));
       return {
         id: c.accountCode,
+        createdAt: c.createdAt,
         client: c.name,
         property: c.propertyAddress || c.accountCode,
         totalPrice: c.totalPrice,

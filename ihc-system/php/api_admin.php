@@ -165,6 +165,7 @@ try {
             elseif ((string)$next['dueDate'] <= date('Y-m-d', strtotime('+3 days'))) $status = 'due-soon';
             return [
                 'contractId'     => $cid,
+                'createdAt'      => (string)($c['created_at'] ?? ''),
                 'accountCode'    => 'CON-' . $cid,
                 'name'           => (string)$c['client_name'],
                 'email'          => (string)$c['email'],

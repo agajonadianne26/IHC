@@ -9,6 +9,15 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="../js/logout-confirm.js" defer></script>
   <script src="../js/portal-store.js"></script>
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem('IHC_THEME');
+        if (!theme) theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
   <style>
     :root {
       --sidebar-bg: #0f172a;
@@ -69,7 +78,7 @@
       transition: margin-left var(--transition);
     }
 
-    .content { flex: 1; padding: 28px 32px 48px; max-width: 1200px; width: 100%; }
+    .content { flex: 1; min-width: 0; width: 100%; max-width: 1200px; margin: 0 auto; padding: 28px 32px 48px; }
 
     .view { display: none; }
     .view.active { display: block; }
@@ -169,6 +178,8 @@
       font-size: 11px; font-weight: 600; font-family: inherit; cursor: pointer; transition: all var(--transition);
     }
     .btn-logout-sidebar:hover { background: rgba(244,63,94,0.1); color: #fca5a5; border-color: rgba(244,63,94,0.3); }
+    .btn-theme { margin-top: 14px; }
+    .btn-theme:hover { background: rgba(59,130,246,0.12); color: #bfdbfe; border-color: rgba(59,130,246,0.35); }
 
     .sidebar-overlay {
       position: fixed; inset: 0; background: rgba(15,23,42,0.5); z-index: 90;
@@ -340,6 +351,82 @@
       .buyer-schedule-collapsed-row { display: table-row !important; }
       .buyer-schedule-toggle-wrap { display: none !important; }
     }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --sidebar-hover: #1a2a4d;
+      --sidebar-active: #1b2d55;
+      --bg-main: #0f1a30;
+      --bg-card: #18213b;
+      --bg-input: #111a31;
+      --text-primary: #e2e8f0;
+      --text-secondary: #aab3c8;
+      --text-muted: #7f89a3;
+      --border: #2d3858;
+      --border-light: #232d4a;
+      --accent-blue: #d4af37;
+      --accent-emerald-bg: rgba(16,185,129,0.15);
+      --accent-amber-bg: rgba(245,158,11,0.15);
+      --accent-rose-bg: rgba(244,63,94,0.15);
+    }
+
+    html[data-theme="dark"] body {
+      background: linear-gradient(160deg, #12274d 0%, #0e1830 50%, #121c34 100%) fixed;
+    }
+    html[data-theme="dark"] .sidebar {
+      background: linear-gradient(180deg, #11265a 0%, #0b1730 55%, #09111f 100%);
+      border-right: 1px solid rgba(212,175,55,0.25);
+    }
+    html[data-theme="dark"] .sidebar-brand,
+    html[data-theme="dark"] .sidebar-footer { border-color: rgba(212,175,55,0.2); }
+    html[data-theme="dark"] .sidebar-section-label { color: rgba(212,175,55,0.7); }
+    html[data-theme="dark"] .sidebar-link.active {
+      background: linear-gradient(90deg, rgba(59,130,246,0.32), rgba(59,130,246,0.04));
+    }
+    html[data-theme="dark"] .sidebar-link:hover {
+      background: linear-gradient(90deg, rgba(59,130,246,0.18), rgba(59,130,246,0.02));
+      color: #f3d98b;
+    }
+    html[data-theme="dark"] .header {
+      background: linear-gradient(90deg, #14306a 0%, #101f40 55%, #111a33 100%);
+      border-bottom-color: rgba(212,175,55,0.2);
+    }
+    html[data-theme="dark"] .card,
+    html[data-theme="dark"] .kpi-card,
+    html[data-theme="dark"] .table-section,
+    html[data-theme="dark"] .notif-item {
+      background: linear-gradient(145deg, #1d2b4d 0%, #16203a 100%);
+      border-color: var(--border);
+    }
+    html[data-theme="dark"] .card-head,
+    html[data-theme="dark"] .table-header { border-color: var(--border); }
+    html[data-theme="dark"] thead th { background: #121b33; border-color: var(--border); }
+    html[data-theme="dark"] tbody td { border-color: var(--border-light); }
+    html[data-theme="dark"] tbody tr:hover { background: #1f2d52; }
+    html[data-theme="dark"] .btn-ghost {
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      border-color: var(--border);
+    }
+    html[data-theme="dark"] .btn-ghost:hover { background: #1f2d52; }
+    html[data-theme="dark"] .btn-theme:hover {
+      background: rgba(212,175,55,0.12);
+      color: #f3d98b;
+      border-color: rgba(212,175,55,0.4);
+    }
+    html[data-theme="dark"] .channel-chip { background: rgba(255,255,255,0.08); }
+    html[data-theme="dark"] .phase-chip.deposit { background: rgba(245,158,11,0.16); color: #fcd34d; }
+    html[data-theme="dark"] .phase-chip.downpayment { background: rgba(16,185,129,0.16); color: #6ee7b7; }
+    html[data-theme="dark"] .phase-chip.amortization { background: rgba(59,130,246,0.18); color: #93c5fd; }
+    html[data-theme="dark"] .kpi-icon.blue,
+    html[data-theme="dark"] .notif-icon.welcome {
+      background: linear-gradient(135deg, rgba(59,130,246,0.35), rgba(212,175,55,0.2));
+    }
+    @media print {
+      html[data-theme="dark"] body { background: #fff; }
+      html[data-theme="dark"] thead th { background: #fff; color: #0f172a; }
+      html[data-theme="dark"] tbody td { color: #0f172a; border-color: #e2e8f0; }
+    }
   </style>
   <link rel="stylesheet" href="../css/soa.css?v=4">
   <script src="../js/soa.js?v=1" defer></script>
@@ -362,6 +449,23 @@
       return;
     }
     if (session.role !== 'client') { window.location.href = '../log in.html'; return; }
+
+    const themeButton = document.getElementById('themeToggleBtn');
+    function applyTheme(theme, persist) {
+      const dark = theme === 'dark';
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      themeButton.innerHTML = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '" style="width:14px;height:14px;"></i>' +
+        '<span>' + (dark ? 'Light Mode' : 'Dark Mode') + '</span>';
+      themeButton.setAttribute('aria-pressed', String(dark));
+      lucide.createIcons();
+      if (persist) {
+        try { localStorage.setItem('IHC_THEME', dark ? 'dark' : 'light'); } catch (e) {}
+      }
+    }
+    themeButton.addEventListener('click', () => {
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+    });
+    applyTheme(document.documentElement.getAttribute('data-theme') || 'light', false);
 
     const P = window.portalStore;
     if (!P) return;
@@ -988,6 +1092,10 @@
             <small id="sidebarRole">Role</small>
           </div>
         </div>
+        <button class="btn-logout-sidebar btn-theme" id="themeToggleBtn" type="button" aria-pressed="false">
+          <i data-lucide="moon" style="width:14px;height:14px;"></i>
+          <span>Dark Mode</span>
+        </button>
         <button class="btn-logout-sidebar" id="logoutBtn">
           <i data-lucide="log-out" style="width:14px;height:14px;"></i>
           <span>Sign Out</span>

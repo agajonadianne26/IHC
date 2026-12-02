@@ -134,6 +134,7 @@ foreach ($clients as $c) {
     $formattedClients[] = [
         'accountCode'     => 'CON-' . $c['id'],          // Using the primary key 'id'
         'contractId'      => (int)$c['id'],
+        'createdAt'       => (string)($c['created_at'] ?? ''),
         'name'            => $c['client_name'],          // Matches your DB
         'email'           => $c['email'],                // Matches your DB
         'phone'           => $c['cellphone_number'],     // matches your DB
