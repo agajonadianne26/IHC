@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/logout-confirm.js" defer></script>
   <script src="../js/portal-store.js"></script>
   <script>
     (function () {
@@ -723,9 +724,11 @@
     /* ==========================================
        LOGOUT
     ========================================== */
-    document.getElementById('logoutBtn').addEventListener('click', () => {
-      localStorage.removeItem('IHC_USER');
-      window.location.href = '../log in.html';
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      if (await window.confirmLogout()) {
+        localStorage.removeItem('IHC_USER');
+        window.location.href = '../log in.html';
+      }
     });
 
     /* ==========================================
