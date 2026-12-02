@@ -1811,10 +1811,6 @@
             <small>System Admin</small>
           </div>
         </div>
-        <button class="btn-logout-sidebar btn-theme" id="themeToggleBtn" type="button" aria-pressed="false">
-      <i data-lucide="moon" style="width:14px;height:14px;"></i>
-      <span>Dark Mode</span>
-      </button>
         <button class="btn-logout-sidebar" id="logoutBtn">
           <i data-lucide="log-out" style="width:14px;height:14px;"></i>
           <span>Sign Out</span>
@@ -2568,6 +2564,26 @@
                 </tbody>
               </table>
             </div>
+            </div>
+          </section>
+
+          <!-- APPLICATION SETTINGS CATEGORY -->
+          <div class="subhead" style="margin-top:30px;">
+            <div>
+              <h2>Application Settings</h2>
+              <p>Personalize how the dashboard looks on this device</p>
+            </div>
+          </div>
+          <section class="table-section" style="margin-bottom:24px;">
+            <div style="padding:18px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:12px; display:block;">Dark Mode</strong>
+                <span style="font-size:11px; color:var(--text-muted);">Switch between light and dark appearance</span>
+              </div>
+              <button class="btn-primary" id="themeToggleBtn" type="button" aria-pressed="false">
+                <i data-lucide="moon" style="width:14px;height:14px;"></i>
+                <span>Dark Mode</span>
+              </button>
             </div>
           </section>
         </section>

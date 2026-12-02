@@ -7,6 +7,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem('IHC_THEME');
+        if (!theme) theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
   <style>
     /* ==========================================
        DESIGN TOKENS
@@ -50,6 +59,109 @@
       --radius-lg: 14px;
       --transition: 0.2s ease;
     }
+
+    /* ==========================================
+       DARK MODE
+    ========================================== */
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --sidebar-hover: #1a2a4d;
+      --sidebar-active: #1b2d55;
+      --bg-main: #0f1a30;
+      --bg-card: #18213b;
+      --bg-input: #111a31;
+      --text-primary: #e2e8f0;
+      --text-secondary: #aab3c8;
+      --text-muted: #7f89a3;
+      --border: #2d3858;
+      --border-light: #232d4a;
+      --accent-blue: #d4af37;
+      --accent-emerald-bg: rgba(16,185,129,0.15);
+      --accent-amber-bg: rgba(245,158,11,0.15);
+      --accent-rose-bg: rgba(244,63,94,0.15);
+    }
+
+    html[data-theme="dark"] body {
+      background: linear-gradient(160deg, #12274d 0%, #0e1830 50%, #121c34 100%) fixed;
+    }
+    html[data-theme="dark"] .sidebar {
+      background: linear-gradient(180deg, #11265a 0%, #0b1730 55%, #09111f 100%);
+      border-right: 1px solid rgba(212,175,55,0.25);
+    }
+    html[data-theme="dark"] .sidebar-brand,
+    html[data-theme="dark"] .sidebar-footer { border-color: rgba(212,175,55,0.2); }
+    html[data-theme="dark"] .sidebar-section-label { color: rgba(212,175,55,0.7); }
+    html[data-theme="dark"] .sidebar-link.active {
+      background: linear-gradient(90deg, rgba(59,130,246,0.32), rgba(59,130,246,0.04));
+    }
+    html[data-theme="dark"] .sidebar-link:hover {
+      background: linear-gradient(90deg, rgba(59,130,246,0.18), rgba(59,130,246,0.02));
+      color: #f3d98b;
+    }
+    html[data-theme="dark"] .header {
+      background: linear-gradient(90deg, #14306a 0%, #101f40 55%, #111a33 100%);
+      border-bottom-color: rgba(212,175,55,0.2);
+    }
+    html[data-theme="dark"] .kpi-card,
+    html[data-theme="dark"] .table-section,
+    html[data-theme="dark"] .modal-card,
+    html[data-theme="dark"] .soa-modal,
+    html[data-theme="dark"] .proof-viewer-card {
+      background: linear-gradient(145deg, #1d2b4d 0%, #16203a 100%);
+      border-color: var(--border);
+    }
+    html[data-theme="dark"] .data-table th { background: #121b33; border-color: var(--border); }
+    html[data-theme="dark"] .data-table td { border-color: var(--border-light); }
+    html[data-theme="dark"] .data-table tbody tr:hover { background: #1f2d52; }
+    html[data-theme="dark"] .table-header { border-color: var(--border); }
+    html[data-theme="dark"] .filter-tab:hover { background: rgba(255,255,255,0.07); }
+    html[data-theme="dark"] .table-scroll::-webkit-scrollbar-track { background: #111a31; }
+    html[data-theme="dark"] .btn-print,
+    html[data-theme="dark"] .imp-btn-sm,
+    html[data-theme="dark"] .pager button,
+    html[data-theme="dark"] .pm-context-action,
+    html[data-theme="dark"] .btn-close-soa,
+    html[data-theme="dark"] .nc-seg input[type="radio"]:checked + label {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border-color: var(--border);
+    }
+    html[data-theme="dark"] .nc-seg { background: #111a31; border-color: var(--border); }
+    html[data-theme="dark"] .form-group input,
+    html[data-theme="dark"] .form-group select,
+    html[data-theme="dark"] .form-group textarea,
+    html[data-theme="dark"] .imp-fix input,
+    html[data-theme="dark"] .imp-review input,
+    html[data-theme="dark"] .imp-table input,
+    html[data-theme="dark"] .imp-actions select,
+    html[data-theme="dark"] .table-search input,
+    html[data-theme="dark"] .nc-search-results {
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border-color: var(--border);
+    }
+    html[data-theme="dark"] .form-group input[readonly] { background: #0e1628; color: var(--text-secondary); }
+    html[data-theme="dark"] .imp-chip,
+    html[data-theme="dark"] .imp-recon,
+    html[data-theme="dark"] .imp-drop,
+    html[data-theme="dark"] .imp-fix,
+    html[data-theme="dark"] .soa-toolbar,
+    html[data-theme="dark"] .soa-table th,
+    html[data-theme="dark"] .modal-close {
+      background: #111a31;
+      border-color: var(--border);
+      color: var(--text-secondary);
+    }
+    html[data-theme="dark"] .imp-recon-grid div,
+    html[data-theme="dark"] .pm-context-item,
+    html[data-theme="dark"] .pm-allocation-card {
+      background: var(--bg-card);
+      border-color: var(--border);
+    }
+    html[data-theme="dark"] .role-badge-header { background: rgba(16,185,129,0.15); color: #6ee7b7; }
+    html[data-theme="dark"] .nc-hint,
+    html[data-theme="dark"] .imp-sub,
+    html[data-theme="dark"] .balance-chip small { color: var(--text-muted); }
 
     /* ==========================================
        RESET & BASE
@@ -1938,6 +2050,10 @@
           <i data-lucide="file-spreadsheet"></i>
           <span>Import Accounts</span>
         </a>
+        <a class="sidebar-link" href="#" data-page="settings">
+          <i data-lucide="settings"></i>
+          <span>Settings</span>
+        </a>
       </nav>
 
       <div class="sidebar-footer">
@@ -2812,6 +2928,28 @@
                 <div class="nc-summary-row primary"><span>Amount</span><strong id="fsumAmount">—</strong></div>
               </div>
             </aside>
+          </div>
+        </section>
+
+        <!-- VIEW: SETTINGS -->
+        <section class="view" data-view="settings">
+          <div class="subhead">
+            <div>
+              <h2>Application Settings</h2>
+              <p>Personalize how the dashboard looks on this device</p>
+            </div>
+          </div>
+          <div class="table-section" style="margin-bottom:24px;">
+            <div style="padding:18px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:12px; display:block;">Dark Mode</strong>
+                <span style="font-size:11px; color:var(--text-muted);">Switch between light and dark appearance</span>
+              </div>
+              <button class="btn-primary" id="themeToggleBtn" type="button" aria-pressed="false">
+                <i data-lucide="moon" style="width:14px;height:14px;"></i>
+                <span>Dark Mode</span>
+              </button>
+            </div>
           </div>
         </section>
 
@@ -5010,7 +5148,8 @@
       reservation:   ['Reservation Fee', 'Record a reservation fee and reserve a unit'],
       'new-contract': ['New Contract', 'Enroll a new buyer and create their payment schedule'],
       import:        ['Import Accounts', 'Bring existing accounts in from the collection officer workbook'],
-      reports:       ['Reports', 'Dues & performance • Aging of accounts • Collections']
+      reports:       ['Reports', 'Dues & performance \u2022 Aging of accounts \u2022 Collections'],
+      settings:      ['Settings', 'Application preferences']
     };
     const pageStorageKey = 'IHC_CLERK_CURRENT_PAGE_' + (currentUser.officerId || currentUser.id || 'default');
 
@@ -6649,6 +6788,29 @@
         }
       });
     })();
+
+    /* ==========================================
+       THEME TOGGLE (light / dark)
+    ========================================== */
+    const THEME_KEY = 'IHC_THEME';
+    const themeBtn = document.getElementById('themeToggleBtn');
+    function applyTheme(theme, persist) {
+      const dark = theme === 'dark';
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      if (themeBtn) {
+        themeBtn.innerHTML = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '" style="width:14px;height:14px;"></i>' +
+                             '<span>' + (dark ? 'Light Mode' : 'Dark Mode') + '</span>';
+        themeBtn.setAttribute('aria-pressed', String(dark));
+      }
+      lucide.createIcons();
+      if (persist) { try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {} }
+    }
+    if (themeBtn) {
+      themeBtn.addEventListener('click', () => {
+        applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+      });
+    }
+    applyTheme(document.documentElement.getAttribute('data-theme') || 'light', false);
 
     /* ==========================================
        LOGOUT
