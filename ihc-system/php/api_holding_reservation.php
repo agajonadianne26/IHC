@@ -616,6 +616,7 @@ try{
             // Full inventory for the admin Property Inventory editor.
             $q = trim((string)($_GET['q'] ?? ''));
             $status = strtoupper(trim((string)($_GET['status'] ?? '')));
+            $project = trim((string)($_GET['project'] ?? ''));
             $limit = min(500, max(1, (int)($_GET['limit'] ?? 200)));
             $where=[]; $params=[];
             if($q!==''){
@@ -624,6 +625,7 @@ try{
                 array_push($params,$like,$like,$like,$like,$like);
             }
             if(in_array($status,['AVAILABLE','ON HOLD','RESERVED','SOLD'],true)){ $where[]='status = ?'; $params[]=$status; }
+            if($project!==''){ $where[]='project = ?'; $params[]=$project; }
             $sql="SELECT id,project,phase,building,unit_number,model_type,lot_area,floor_area,display_label,status,
                          current_contract_id,current_client_id,current_holding_fee_id,current_reservation_fee_id,created_at,updated_at
                   FROM property_units";
@@ -634,7 +636,8 @@ try{
             foreach($pdo->query('SELECT status, COUNT(*) AS n FROM property_units GROUP BY status') as $cr){
                 $counts[$cr['status']]=(int)$cr['n'];
             }
-            echo json_encode(['success'=>true,'units'=>array_map('property_search_shape',$rows),'counts'=>$counts]);
+            $projects=$pdo->query("SELECT DISTINCT project FROM property_units WHERE project IS NOT NULL AND TRIM(project) <> '' ORDER BY project")->fetchAll(PDO::FETCH_COLUMN);
+            echo json_encode(['success'=>true,'units'=>array_map('property_search_shape',$rows),'counts'=>$counts,'projects'=>$projects]);
             exit;
         }
         if($action==='property_search'){

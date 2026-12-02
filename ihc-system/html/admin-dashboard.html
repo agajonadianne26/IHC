@@ -755,6 +755,11 @@
       scrollbar-color: #94a3b8 #f1f5f9;
     }
 
+    #paymentMonitoringSection .ledger-collapsed-row { display: none; }
+    #paymentMonitoringSection.ledger-expanded .ledger-collapsed-row { display: table-row; }
+    .ledger-toggle-wrap { display: flex; justify-content: center; padding: 12px 18px 16px; }
+    .ledger-toggle-wrap[hidden] { display: none; }
+
     .table-scroll::-webkit-scrollbar { height: 12px; }
     .table-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
     .table-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 6px; }
@@ -1985,7 +1990,7 @@
         </section>
 
         <!-- PAYMENT MONITORING TABLE -->
-        <section class="table-section">
+        <section class="table-section" id="paymentMonitoringSection">
           <div class="table-header">
             <div class="table-header-left">
               <h2>Payment Monitoring Ledger</h2>
@@ -2017,6 +2022,9 @@
               <tbody id="paymentTableBody"></tbody>
             </table>
           </div>
+          <div class="ledger-toggle-wrap" id="paymentLedgerToggleWrap" hidden>
+            <button class="btn-primary btn-white" id="paymentLedgerToggleBtn" type="button" aria-expanded="false">View all</button>
+          </div>
         </section>
 
         </section><!-- /view dashboard -->
@@ -2030,9 +2038,19 @@
               <h2>Contracts Register</h2>
               <p>All buyer contracts with payment reconciliation summary.</p>
             </div>
-            <button class="btn-primary" id="generateRegisterBtn">
-              <i data-lucide="download" style="width:14px;height:14px;"></i> Generate Contract Register
-            </button>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <select id="contractStatusFilter" aria-label="Filter contracts by status"
+                      style="height:34px; min-width:165px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 10px; font-size:12px; font-family:inherit; background:var(--bg-input); color:var(--text-primary);">
+                <option value="">All statuses</option>
+                <option value="current">Active / On Track</option>
+                <option value="due-soon">Due Soon</option>
+                <option value="overdue">Overdue</option>
+                <option value="paid">Current / Settled</option>
+              </select>
+              <button class="btn-primary" id="generateRegisterBtn">
+                <i data-lucide="download" style="width:14px;height:14px;"></i> Generate Contract Register
+              </button>
+            </div>
           </div>
           <div class="table-scroll">
             <table class="data-table">
@@ -2122,6 +2140,10 @@
               <p>Master list of every property. Clerks see these as suggestions when they type a property address on the New Contract form. <span id="invRoleNote" style="color:var(--text-muted);"></span></p>
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <select id="invProjectFilter" aria-label="Filter properties by project"
+                      style="height:38px; min-width:190px; border:1px solid var(--border); border-radius:6px; padding:0 10px; font-family:inherit; font-size:12px; background:var(--bg-input); color:var(--text-primary);">
+                <option value="">All projects</option>
+              </select>
               <input id="invSearch" type="text" placeholder="Search address, project, phase, block, lot"
                      style="height:38px; min-width:260px; border:1px solid var(--border); border-radius:6px; padding:0 12px; font-family:inherit; font-size:12px;">
               <!-- RBAC: revealed by JS only for inventory_admin (admin = view-only) -->
@@ -2308,6 +2330,11 @@
               <p>Every enrolled client, the employee who owns the contract, and its payment standing.</p>
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <select id="clientAddedSort" aria-label="Sort clients by date added"
+                      style="height:38px; min-width:155px; border:1px solid var(--border); border-radius:6px; padding:0 10px; font-family:inherit; font-size:12px;">
+                <option value="newest">Recently added</option>
+                <option value="oldest">Oldest added</option>
+              </select>
               <select id="clientClerkFilter" aria-label="Filter clients by clerk"
                       style="height:38px; min-width:180px; border:1px solid var(--border); border-radius:6px; padding:0 10px; font-family:inherit; font-size:12px;">
                 <option value="">All clerks</option>
@@ -2952,8 +2979,21 @@
     const tableBody = document.getElementById('paymentTableBody');
     const globalSearch = document.getElementById('globalSearch');
     const filterTabs = document.querySelectorAll('.filter-tab');
+    const paymentMonitoringSection = document.getElementById('paymentMonitoringSection');
+    const paymentLedgerToggleWrap = document.getElementById('paymentLedgerToggleWrap');
+    const paymentLedgerToggleBtn = document.getElementById('paymentLedgerToggleBtn');
+    const LEDGER_PREVIEW_ROWS = 10;
+    let paymentLedgerExpanded = false;
+    let paymentLedgerRowCount = 0;
 
     let activeFilter = 'all';
+
+    const updatePaymentLedgerToggle = (rowCount) => {
+      paymentLedgerRowCount = rowCount;
+      paymentLedgerToggleWrap.hidden = rowCount <= LEDGER_PREVIEW_ROWS;
+      paymentLedgerToggleBtn.textContent = paymentLedgerExpanded ? 'View less' : 'View all (' + rowCount + ')';
+      paymentLedgerToggleBtn.setAttribute('aria-expanded', String(paymentLedgerExpanded));
+    };
 
     const renderTable = (data) => {
       if (!data.length) {
@@ -2967,6 +3007,7 @@
               </div>
             </td>
           </tr>`;
+        updatePaymentLedgerToggle(0);
         lucide.createIcons();
         return;
       }
@@ -2978,7 +3019,7 @@
         const dayDiff = daysDiff(row.dueDate, TODAY);
 
         return `
-          <tr>
+          <tr${i >= LEDGER_PREVIEW_ROWS ? ' class="ledger-collapsed-row"' : ''}>
             <td>
               <div class="client-cell">
                 <strong>${row.client}</strong>
@@ -3012,8 +3053,16 @@
           </tr>`;
       }).join('');
 
+      updatePaymentLedgerToggle(data.length);
       lucide.createIcons();
     };
+
+    paymentLedgerToggleBtn.addEventListener('click', () => {
+      paymentLedgerExpanded = !paymentLedgerExpanded;
+      paymentMonitoringSection.classList.toggle('ledger-expanded', paymentLedgerExpanded);
+      updatePaymentLedgerToggle(paymentLedgerRowCount);
+      if (!paymentLedgerExpanded) paymentMonitoringSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
 
     const updateCounts = () => {
       const search = globalSearch.value.toLowerCase().trim();
@@ -3273,11 +3322,20 @@
     function renderContracts() {
       const body = document.getElementById('contractsBody');
       const statusMap = { 'paid': 'ok', 'due-soon': 'warn', 'overdue': 'danger', 'current': 'ok' };
+      const statusFilter = document.getElementById('contractStatusFilter');
+
       if (!registerContracts.length) {
         body.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted);">No contracts found in the database.</td></tr>';
         return;
       }
-      body.innerHTML = registerContracts.map(c => {
+      const filteredContracts = registerContracts.filter(c =>
+        !statusFilter.value || c.status === statusFilter.value
+      );
+      if (!filteredContracts.length) {
+        body.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted);">No contracts match the selected terms and status.</td></tr>';
+        return;
+      }
+      body.innerHTML = filteredContracts.map(c => {
         const st = c.status;
         const stLabel = st === 'paid' ? 'Current / Settled'
           : st === 'overdue' ? 'Overdue'
@@ -3297,6 +3355,8 @@
       }).join('');
       lucide.createIcons();
     }
+
+    document.getElementById('contractStatusFilter').addEventListener('change', renderContracts);
 
     function prepareContractRegister() {
       const company = getReportCompanyName();
@@ -4452,6 +4512,7 @@
       if(!body || !teamData) return;
       const search = (document.getElementById('clientSearch')?.value || '').toLowerCase().trim();
       const selectedStatus = document.getElementById('clientStatusFilter')?.value || '';
+      const sortOrder = document.getElementById('clientAddedSort')?.value || 'newest';
       const clerkFilter = document.getElementById('clientClerkFilter');
       let selectedClerk = clerkFilter?.value || '';
       if(clerkFilter){
@@ -4473,6 +4534,16 @@
         && (!search || [c.name, c.email, c.accountCode, c.propertyAddress, c.ownerName]
             .some(v => String(v == null ? '' : v).toLowerCase().includes(search)))
       );
+      list.sort((a, b) => {
+        const aTime = Date.parse(a.createdAt || '');
+        const bTime = Date.parse(b.createdAt || '');
+        const aHasDate = Number.isFinite(aTime);
+        const bHasDate = Number.isFinite(bTime);
+        if (aHasDate !== bHasDate) return aHasDate ? -1 : 1;
+        if (aHasDate && aTime !== bTime) return sortOrder === 'oldest' ? aTime - bTime : bTime - aTime;
+        const idOrder = Number(a.contractId) - Number(b.contractId);
+        return sortOrder === 'oldest' ? idOrder : -idOrder;
+      });
 
       if(!list.length){
         body.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:24px; color:var(--text-muted);">'
@@ -4538,6 +4609,7 @@
     document.getElementById('refreshTeamBtn')?.addEventListener('click', loadTeam);
     document.getElementById('refreshClientsBtn')?.addEventListener('click', loadTeam);
     document.getElementById('clientSearch')?.addEventListener('input', renderClients);
+    document.getElementById('clientAddedSort')?.addEventListener('change', renderClients);
     document.getElementById('clientClerkFilter')?.addEventListener('change', renderClients);
     document.getElementById('clientStatusFilter')?.addEventListener('change', renderClients);
 
@@ -4558,6 +4630,7 @@
     const invBody = document.getElementById('invBody');
     const invCountsBox = document.getElementById('invCounts');
     const invSearch = document.getElementById('invSearch');
+    const invProjectFilter = document.getElementById('invProjectFilter');
     const invModal = document.getElementById('invModal');
     const invAddBtn = document.getElementById('invAddBtn');
     const invSaveBtn = document.getElementById('invSaveBtn');
@@ -4607,6 +4680,7 @@
       invBody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted);">Loading properties&hellip;</td></tr>';
       const params = new URLSearchParams({ action: 'property_units' });
       if (invStatusFilter) params.set('status', invStatusFilter);
+      if (invProjectFilter?.value) params.set('project', invProjectFilter.value);
       const q = (invSearch?.value || '').trim();
       if (q) params.set('q', q);
       try {
@@ -4614,14 +4688,23 @@
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.message || 'Could not load properties');
         invRows = Array.isArray(data.units) ? data.units : [];
-        renderPropertyUnits(data.counts || {});
+        renderPropertyUnits(data.counts || {}, data.projects || []);
       } catch (err) {
         invRows = [];
         invBody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:#b91c1c;">' + invEsc(err.message) + '</td></tr>';
       }
     }
 
-    function renderPropertyUnits(counts) {
+    function renderPropertyUnits(counts, projects) {
+      if (invProjectFilter) {
+        const selectedProject = invProjectFilter.value;
+        const projectOptions = [...new Set(projects.map((project) => String(project || '').trim()).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b));
+        invProjectFilter.innerHTML = '<option value="">All projects</option>' +
+          projectOptions.map((project) => '<option value="' + invEsc(project) + '">' + invEsc(project) + '</option>').join('');
+        invProjectFilter.value = selectedProject;
+      }
+
       // Status filter chips
       if (invCountsBox) {
         const chips = [['', 'All']].concat(
@@ -4871,6 +4954,7 @@
       clearTimeout(invTimer);
       invTimer = setTimeout(loadPropertyUnits, 280);
     });
+    invProjectFilter?.addEventListener('change', loadPropertyUnits);
 
     invSaveBtn?.addEventListener('click', async () => {
       if (!canManageInventory) return;   // RBAC: admin sessions never save
