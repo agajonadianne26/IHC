@@ -963,6 +963,37 @@
       pointer-events: none;
     }
 
+    /* Staff table Edit / Delete (theme-aware, no inline white) */
+    .team-edit-btn,
+    .team-delete-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background var(--transition), border-color var(--transition);
+    }
+    .team-edit-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      margin-right: 5px;
+    }
+    .team-edit-btn:hover { background: var(--bg-main); }
+    .team-delete-btn {
+      background: var(--bg-card);
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+    }
+    .team-delete-btn:hover { background: #fff1f2; }
+    html[data-theme="dark"] .team-delete-btn {
+      border-color: rgba(244, 63, 94, 0.35);
+      color: #fda4af;
+    }
+    html[data-theme="dark"] .team-delete-btn:hover { background: rgba(244, 63, 94, 0.14); }
+
     /* ==========================================
        PROPERTY INVENTORY (form + modal)
     ========================================== */
@@ -4439,8 +4470,8 @@
             : '');
         const actions = (canManageStaff && g.role === 'clerk')
           ? '<td style="white-space:nowrap;">'
-            + '<button type="button" class="team-edit-btn" data-staff-id="'+teamEsc(g.officerId)+'" style="height:28px;padding:0 10px;border:1px solid var(--border);border-radius:6px;background:#fff;font-size:11px;font-weight:600;color:var(--text-secondary);cursor:pointer;margin-right:5px;">Edit</button>'
-            + '<button type="button" class="team-delete-btn" data-staff-id="'+teamEsc(g.officerId)+'" data-staff-name="'+teamEsc(g.name)+'" data-staff-clients="'+Number(g.clientCount||0)+'" style="height:28px;padding:0 10px;border:1px solid #fecaca;border-radius:6px;background:#fff;font-size:11px;font-weight:600;color:#b91c1c;cursor:pointer;">Delete</button>'
+            + '<button type="button" class="team-edit-btn" data-staff-id="'+teamEsc(g.officerId)+'">Edit</button>'
+            + '<button type="button" class="team-delete-btn" data-staff-id="'+teamEsc(g.officerId)+'" data-staff-name="'+teamEsc(g.name)+'" data-staff-clients="'+Number(g.clientCount||0)+'">Delete</button>'
             + '</td>'
           : '<td><span style="color:var(--text-muted);">—</span></td>';
         return '<tr data-clerk="'+teamEsc(g.officerId)+'">'
