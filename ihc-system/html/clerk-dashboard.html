@@ -7,7 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="../js/logout-confirm.js" defer></script>
+  <script>
+  (function(){try{
+    var t = localStorage.getItem('IHC_THEME');
+    if(!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+  }catch(e){}})();
+  </script>
   <style>
     /* ==========================================
        DESIGN TOKENS
@@ -1876,6 +1882,336 @@
       .nc-summary { position: static; }
     }
 
+/* ===== THEME TOGGLE BUTTON ===== */
+    .btn-theme { margin-top: 14px; }
+    .btn-theme:hover { background: rgba(59,130,246,0.12); color: #bfdbfe; border-color: rgba(59,130,246,0.35); }
+
+    /* ===== DARK MODE ===== */
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --sidebar-bg: #070d1a;
+      --sidebar-hover: #162036;
+      --sidebar-active: #162036;
+      --bg-main: #0b1120;
+      --bg-card: #111a2e;
+      --bg-input: #0d1526;
+      --text-primary: #e2e8f0;
+      --text-secondary: #94a3b8;
+      --text-muted: #6b7a93;
+      --border: #243049;
+      --border-light: #1a2438;
+      --accent-emerald-bg: rgba(16,185,129,0.15);
+      --accent-amber-bg: rgba(245,158,11,0.15);
+      --accent-rose-bg: rgba(244,63,94,0.15);
+      --shadow-sm: 0 1px 2px rgba(0,0,0,0.4);
+      --shadow: 0 1px 3px rgba(0,0,0,0.5);
+      --shadow-md: 0 4px 6px rgba(0,0,0,0.45);
+      --shadow-lg: 0 10px 25px rgba(0,0,0,0.6);
+    }
+    html[data-theme="dark"] .sidebar { border-right: 1px solid rgba(255,255,255,0.06); }
+
+    /* Hard-coded light surfaces */
+    html[data-theme="dark"] .data-table th,
+    html[data-theme="dark"] .soa-toolbar { background: #0d1526; }
+    html[data-theme="dark"] .data-table tbody tr:hover { background: #162036; }
+    html[data-theme="dark"] .filter-tab:hover { background: rgba(255,255,255,0.06); }
+    html[data-theme="dark"] .btn-print,
+    html[data-theme="dark"] .btn-primary.btn-white,
+    html[data-theme="dark"] .btn-cancel-inv,
+    html[data-theme="dark"] .btn-close-modal,
+    html[data-theme="dark"] .inv-count,
+    html[data-theme="dark"] .inv-modal,
+    html[data-theme="dark"] .header-search input:focus {
+      background: var(--bg-card); color: var(--text-primary); border-color: var(--border);
+    }
+    html[data-theme="dark"] .btn-primary.btn-white:hover,
+    html[data-theme="dark"] .btn-print:hover,
+    html[data-theme="dark"] .btn-cancel-inv:hover { background: #162036; }
+    html[data-theme="dark"] .inv-count.active { background: var(--accent-blue); color: #fff; border-color: var(--accent-blue); }
+    html[data-theme="dark"] .inv-form-group label { color: var(--text-secondary); }
+    html[data-theme="dark"] .inv-modal-head,
+    html[data-theme="dark"] .inv-modal-foot { border-color: var(--border); }
+
+    /* Form controls (many have inline white backgrounds) */
+    html[data-theme="dark"] input,
+    html[data-theme="dark"] select,
+    html[data-theme="dark"] textarea {
+      background: var(--bg-input) !important;
+      color: var(--text-primary) !important;
+      border-color: var(--border) !important;
+    }
+    html[data-theme="dark"] input::placeholder,
+    html[data-theme="dark"] textarea::placeholder { color: var(--text-muted); }
+    html[data-theme="dark"] .inv-form-group input[readonly] { background: #0a1222 !important; }
+    html[data-theme="dark"] #tempPwValue { background: #0a1222 !important; border-color: #475569 !important; }
+    html[data-theme="dark"] .btn-secondary { background: #1a2438 !important; color: var(--text-primary) !important; }
+
+    /* Tinted icon tiles, IDs and badges */
+    html[data-theme="dark"] .kpi-icon.blue,
+    html[data-theme="dark"] .report-card .rp-icon.blue,
+    html[data-theme="dark"] .contract-id { background: rgba(59,130,246,0.15); }
+    html[data-theme="dark"] .contract-id { color: #93c5fd; }
+    html[data-theme="dark"] .status-badge.current { background: rgba(59,130,246,0.18); color: #93c5fd; }
+    html[data-theme="dark"] .row-status.ok,
+    html[data-theme="dark"] .status-badge.paid,
+    html[data-theme="dark"] .notif-badge.sent,
+    html[data-theme="dark"] .sync-badge { color: #6ee7b7; }
+    html[data-theme="dark"] .sync-badge { border-color: rgba(16,185,129,0.35); }
+    html[data-theme="dark"] .row-status.warn,
+    html[data-theme="dark"] .status-badge.due-soon,
+    html[data-theme="dark"] .notif-badge.pending { color: #fcd34d; }
+    html[data-theme="dark"] .row-status.danger,
+    html[data-theme="dark"] .status-badge.overdue,
+    html[data-theme="dark"] .notif-badge.failed { color: #fda4af; }
+
+    /* Scrollbars */
+    html[data-theme="dark"] .table-scroll { scrollbar-color: #475569 #0d1526; }
+    html[data-theme="dark"] .table-scroll::-webkit-scrollbar-track { background: #0d1526; }
+    html[data-theme="dark"] .table-scroll::-webkit-scrollbar-thumb { background: #475569; }
+
+    /* SOA modal is a paper document: keep it light so it prints correctly */
+    html[data-theme="dark"] .soa-modal {
+      --bg-main:#f1f5f9; --bg-card:#fff; --bg-input:#f8fafc;
+      --text-primary:#0f172a; --text-secondary:#64748b; --text-muted:#94a3b8;
+      --border:#e2e8f0; --border-light:#f1f5f9;
+      --accent-emerald-bg:#ecfdf5; --accent-amber-bg:#fffbeb; --accent-rose-bg:#fff1f2;
+      color-scheme: light;
+    }
+    html[data-theme="dark"] .soa-modal .soa-toolbar { background: #f8fafc; }
+    html[data-theme="dark"] .soa-modal .soa-table th { background: #f1f5f9; }
+    html[data-theme="dark"] .soa-modal .btn-close-modal { background: #fff; color: #64748b; border-color: #e2e8f0; }
+    /* ===== BLACK & GOLD (overrides the navy dark theme above) ===== */
+  html[data-theme="dark"] {
+    --sidebar-bg: #050505;
+    --sidebar-hover: #17140c;
+    --sidebar-active: #1c170a;
+    --sidebar-active-border: #d4af37;
+    --text-sidebar: #a39b85;
+    --text-sidebar-active: #f3d98b;
+    --bg-main: #0a0a0a;
+    --bg-card: #141414;
+    --bg-input: #0f0f0f;
+    --text-primary: #f5f0e1;
+    --text-secondary: #a8a190;
+    --text-muted: #76705f;
+    --border: #2e2a1e;
+    --border-light: #1f1c14;
+    --accent-blue: #d4af37;   /* gold replaces blue everywhere */
+  }
+
+  /* Sidebar details */
+  html[data-theme="dark"] .sidebar { border-right: 1px solid rgba(212,175,55,0.18); }
+  html[data-theme="dark"] .sidebar-brand,
+  html[data-theme="dark"] .sidebar-footer { border-color: rgba(212,175,55,0.18); }
+  html[data-theme="dark"] .sidebar-section-label { color: rgba(212,175,55,0.6); }
+  html[data-theme="dark"] .sidebar-link:hover { color: #f3d98b; }
+  html[data-theme="dark"] .btn-theme:hover { background: rgba(212,175,55,0.12); color: #f3d98b; border-color: rgba(212,175,55,0.4); }
+
+  /* Gold buttons need dark text */
+  html[data-theme="dark"] .btn-primary,
+  html[data-theme="dark"] .btn-remind,
+  html[data-theme="dark"] .btn-do-print,
+  html[data-theme="dark"] .inv-count.active { color: #111 !important; }
+  html[data-theme="dark"] .btn-primary:hover,
+  html[data-theme="dark"] .btn-remind:hover,
+  html[data-theme="dark"] .btn-do-print:hover { background: #e6c04f; }
+  html[data-theme="dark"] .btn-primary.btn-white { color: var(--text-primary) !important; }
+  html[data-theme="dark"] .btn-primary.btn-white:hover,
+  html[data-theme="dark"] .btn-print:hover,
+  html[data-theme="dark"] .btn-cancel-inv:hover { background: #1c170a; }
+
+  /* Avatars */
+  html[data-theme="dark"] .header-profile-avatar { background: linear-gradient(135deg, #e6c04f, #b8860b); color: #111; }
+  html[data-theme="dark"] .sidebar-avatar { background: linear-gradient(135deg, #e6c04f, #b8860b); color: #111; }
+
+  /* Tints that were blue */
+  html[data-theme="dark"] .kpi-icon.blue,
+  html[data-theme="dark"] .report-card .rp-icon.blue,
+  html[data-theme="dark"] .contract-id { background: rgba(212,175,55,0.15); }
+  html[data-theme="dark"] .contract-id { color: #e6c76a; }
+  html[data-theme="dark"] .status-badge.current { background: rgba(212,175,55,0.18); color: #e6c76a; }
+
+  /* Surfaces that were navy */
+  html[data-theme="dark"] .data-table th,
+  html[data-theme="dark"] .soa-toolbar { background: #0f0f0f; }
+  html[data-theme="dark"] .data-table tbody tr:hover { background: #1a170d; }
+  html[data-theme="dark"] .inv-form-group input[readonly],
+  html[data-theme="dark"] #tempPwValue { background: #0c0c0c !important; }
+  html[data-theme="dark"] .btn-secondary { background: #1c1a12 !important; }
+  html[data-theme="dark"] .table-scroll { scrollbar-color: #5a4c1c #0f0f0f; }
+  html[data-theme="dark"] .table-scroll::-webkit-scrollbar-track { background: #0f0f0f; }
+  html[data-theme="dark"] .table-scroll::-webkit-scrollbar-thumb { background: #5a4c1c; }
+
+  /* Gold focus ring */
+  html[data-theme="dark"] input:focus,
+  html[data-theme="dark"] select:focus,
+  html[data-theme="dark"] textarea:focus {
+    border-color: #d4af37 !important;
+    box-shadow: 0 0 0 3px rgba(212,175,55,0.18) !important;
+    outline: none;
+  }
+    /* ===== BLUE GRADIENTS + LIGHTER BASE (overrides black & gold) ===== */
+  html[data-theme="dark"] {
+    --bg-main: #0f1a30;
+    --bg-card: #18213b;
+    --bg-input: #111a31;
+    --border: #2d3858;
+    --border-light: #232d4a;
+    --sidebar-hover: #1a2a4d;
+    --sidebar-active: #1b2d55;
+    --text-secondary: #aab3c8;
+    --text-muted: #7f89a3;
+  }
+
+  /* Page background */
+  html[data-theme="dark"] body {
+    background: linear-gradient(160deg, #12274d 0%, #0e1830 50%, #121c34 100%) fixed;
+  }
+
+  /* Sidebar + header */
+  html[data-theme="dark"] .sidebar {
+    background: linear-gradient(180deg, #11265a 0%, #0b1730 55%, #09111f 100%);
+    border-right: 1px solid rgba(212,175,55,0.25);
+  }
+  html[data-theme="dark"] .header {
+    background: linear-gradient(90deg, #14306a 0%, #101f40 55%, #111a33 100%);
+    border-bottom: 1px solid rgba(212,175,55,0.2);
+  }
+  html[data-theme="dark"] .sidebar-link.active {
+    background: linear-gradient(90deg, rgba(59,130,246,0.32), rgba(59,130,246,0.04));
+  }
+  html[data-theme="dark"] .sidebar-link:hover {
+    background: linear-gradient(90deg, rgba(59,130,246,0.18), rgba(59,130,246,0.02));
+  }
+
+  /* Cards and panels */
+  html[data-theme="dark"] .kpi-card,
+  html[data-theme="dark"] .chart-card,
+  html[data-theme="dark"] .table-section,
+  html[data-theme="dark"] .report-card,
+  html[data-theme="dark"] .inv-modal {
+    background: linear-gradient(145deg, #1d2b4d 0%, #16203a 100%);
+  }
+  html[data-theme="dark"] .kpi-card.blue::before {
+    background: linear-gradient(90deg, #2563eb, #60a5fa, #d4af37);
+  }
+  html[data-theme="dark"] .kpi-icon.blue,
+  html[data-theme="dark"] .report-card .rp-icon.blue {
+    background: linear-gradient(135deg, rgba(59,130,246,0.35), rgba(212,175,55,0.2));
+  }
+
+  /* Tables, inputs and misc surfaces */
+  html[data-theme="dark"] .data-table th,
+  html[data-theme="dark"] .soa-toolbar { background: #121b33; }
+  html[data-theme="dark"] .data-table tbody tr:hover { background: #1f2d52; }
+  html[data-theme="dark"] .inv-form-group input[readonly],
+  html[data-theme="dark"] #tempPwValue { background: #0f1830 !important; }
+  html[data-theme="dark"] .btn-secondary { background: #1d2a4a !important; }
+  html[data-theme="dark"] .btn-print:hover,
+  html[data-theme="dark"] .btn-cancel-inv:hover,
+  html[data-theme="dark"] .btn-primary.btn-white:hover { background: #1f2d52; }
+  html[data-theme="dark"] .filter-tabs { background: #111a31; }
+
+  /* Gold buttons get a soft gradient (white/outline buttons excluded) */
+  html[data-theme="dark"] .btn-primary:not(.btn-white),
+  html[data-theme="dark"] .btn-remind,
+  html[data-theme="dark"] .btn-do-print {
+    background: linear-gradient(135deg, #f0cd6a, #c9a227);
+    border-color: #c9a227;
+  }
+  html[data-theme="dark"] .btn-primary:not(.btn-white):hover,
+  html[data-theme="dark"] .btn-remind:hover,
+  html[data-theme="dark"] .btn-do-print:hover {
+    background: linear-gradient(135deg, #f6d97f, #d4af37);
+  }
+
+  /* ===== CLERK-ONLY COMPONENTS (dark mode) =====
+     These classes exist only on the clerk dashboard and hard-code white / pale
+     backgrounds, so the shared dark palette above doesn't reach them. */
+  html[data-theme="dark"] .modal-card,
+  html[data-theme="dark"] .proof-viewer-card {
+    background: linear-gradient(145deg, #1d2b4d 0%, #16203a 100%);
+    color: var(--text-primary);
+  }
+  html[data-theme="dark"] .pm-allocation-card,
+  html[data-theme="dark"] .pm-context-item,
+  html[data-theme="dark"] .pm-context-action,
+  html[data-theme="dark"] .imp-recon-grid div,
+  html[data-theme="dark"] .imp-btn-sm,
+  html[data-theme="dark"] .pager button,
+  html[data-theme="dark"] .btn-cancel,
+  html[data-theme="dark"] .nc-actions .btn-cancel,
+  html[data-theme="dark"] .nc-ac {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-color: var(--border);
+  }
+  html[data-theme="dark"] .nc-ac { box-shadow: var(--shadow-lg); }
+  html[data-theme="dark"] .btn-cancel:hover,
+  html[data-theme="dark"] .imp-btn-sm:hover,
+  html[data-theme="dark"] .pager button:hover,
+  html[data-theme="dark"] .pm-context-action:hover { background: #1f2d52; }
+  html[data-theme="dark"] .pager button.on {
+    background: var(--accent-blue); border-color: var(--accent-blue); color: #111;
+  }
+  html[data-theme="dark"] .imp-btn-sm.danger { color: #fda4af; border-color: rgba(244,63,94,0.4); }
+
+  /* Segmented control, autocomplete list */
+  html[data-theme="dark"] .nc-seg { background: var(--bg-input); border-color: var(--border); }
+  html[data-theme="dark"] .nc-seg input[type="radio"]:checked + label {
+    background: var(--bg-card); box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+  }
+  html[data-theme="dark"] .nc-ac-item { border-bottom-color: var(--border-light); }
+  html[data-theme="dark"] .nc-ac-item:hover,
+  html[data-theme="dark"] .nc-ac-item.active { background: #1f2d52; }
+
+  /* Payment-modal tints */
+  html[data-theme="dark"] .pm-context { background: linear-gradient(135deg, #16203a, #1b2d55); }
+  html[data-theme="dark"] .pm-context-item { border-color: var(--border); }
+  html[data-theme="dark"] .pm-allocation-card.primary { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.4); }
+  html[data-theme="dark"] .pm-allocation-card.advance { background: rgba(212,175,55,0.12); border-color: rgba(212,175,55,0.4); }
+  html[data-theme="dark"] .pm-review-note { background: rgba(212,175,55,0.1); color: var(--text-secondary); }
+
+  /* Excel import screen */
+  html[data-theme="dark"] .imp-drop { background: var(--bg-input); border-color: #3a4770; color: var(--text-secondary); }
+  html[data-theme="dark"] .imp-recon { background: var(--bg-input); }
+  html[data-theme="dark"] .imp-chip { background: #1f2d52; }
+  html[data-theme="dark"] .imp-fix { background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.45); }
+  html[data-theme="dark"] .imp-review tr.imp-dirty td { background: rgba(245,158,11,0.12); }
+  html[data-theme="dark"] .imp-table input.invalid { background: rgba(244,63,94,0.15) !important; border-color: #f43f5e !important; }
+
+  /* Badges and small buttons */
+  html[data-theme="dark"] .role-badge-header.clerk { background: rgba(16,185,129,0.15); color: #6ee7b7; }
+  html[data-theme="dark"] .status-badge.cancelled { background: #232d4a; color: var(--text-secondary); }
+  html[data-theme="dark"] .proof-chip { background: rgba(212,175,55,0.15); color: #e6c76a; }
+  html[data-theme="dark"] .proof-remove { background: #232d4a; color: var(--text-secondary); }
+  html[data-theme="dark"] .btn-portal { background: rgba(139,92,246,0.15); border-color: #8b5cf6; color: #c4b5fd; }
+  html[data-theme="dark"] .btn-portal:hover { background: #8b5cf6; color: #fff; }
+  html[data-theme="dark"] .form-group input[readonly] { background: #0f1830 !important; }
+
+  /* Inline-styled bits generated by the page's JS */
+  html[data-theme="dark"] [style*="background:#e2e8f0"] {
+    background: #2a3556 !important; border-color: #2a3556 !important; color: var(--text-secondary) !important;
+  }
+  html[data-theme="dark"] [style*="background:#f8fafc"] { background: var(--bg-input) !important; }
+
+  /* Reports tab: hover/focus/active states come from dues-report.js's own CSS
+     (light backgrounds), which the JS recolor can't see. Force dark ones. */
+  html[data-theme="dark"] #clerkReports tr:hover,
+  html[data-theme="dark"] #clerkReports tr:hover > td,
+  html[data-theme="dark"] #clerkReports tr:hover > th,
+  html[data-theme="dark"] #clerkReports tbody tr:hover {
+    background: #1f2d52 !important;   /* background only: leave text and badge colors alone */
+  }
+  html[data-theme="dark"] #clerkReports button:not(:disabled):hover {
+    background: #1f2d52 !important;
+    border-color: var(--accent-blue) !important;
+  }
+
+  /* Paper documents stay light so they print correctly */
+  html[data-theme="dark"] .soa-modal .btn-close-soa { background: #fff; color: #64748b; border-color: #e2e8f0; }
+  html[data-theme="dark"] .soa-modal .btn-do-print { color: #fff !important; background: #3b82f6; border-color: #3b82f6; }
+
   </style>
   <link rel="stylesheet" href="../css/soa.css?v=4">
 </head>
@@ -1949,6 +2285,10 @@
             <small id="sidebarRole">Role</small>
           </div>
         </div>
+        <button class="btn-logout-sidebar btn-theme" id="themeToggleBtn" type="button" aria-pressed="false">
+          <i data-lucide="moon" style="width:14px;height:14px;"></i>
+          <span>Dark Mode</span>
+        </button>
         <button class="btn-logout-sidebar" id="logoutBtn">
           <i data-lucide="log-out" style="width:14px;height:14px;"></i>
           <span>Sign Out</span>
@@ -2047,11 +2387,6 @@
               <p>Filtered to your assigned accounts only</p>
             </div>
             <div class="table-tools">
-              <select id="clientAddedSort" aria-label="Sort assigned clients by date added"
-                      style="height:34px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 10px; font-size:11px; font-family:inherit; background:var(--bg-input); color:var(--text-primary);">
-                <option value="newest">Recently added</option>
-                <option value="oldest">Oldest added</option>
-              </select>
               <div class="table-search">
                 <i data-lucide="search"></i>
                 <input type="text" id="tableSearch" placeholder="Search client or contract ID...">
@@ -3038,7 +3373,7 @@
   <script src="../js/portal-store.js"></script>
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
-  <script src="../js/dues-report.js?v=22"></script>
+  <script src="../js/dues-report.js?v=21"></script>
   <script src="../js/clerk-reports.js?v=7"></script>
   <!-- SheetJS: reads the collection workbook in the browser for Import Accounts -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -3200,7 +3535,6 @@
     ========================================== */
     const tableBody = document.getElementById('tableBody');
     const searchInput = document.getElementById('tableSearch');
-    const clientAddedSort = document.getElementById('clientAddedSort');
     const filterTabs = document.querySelectorAll('.filter-tab');
     let activeFilter = 'all';
     const CLIENTS_PER_PAGE = 25;
@@ -3298,23 +3632,11 @@
         const mf = activeFilter === 'all' || c.status === activeFilter;
         return ms && mf;
       });
-      const sortOrder = clientAddedSort.value;
-      filtered.sort((a, b) => {
-        const aTime = Date.parse(a.createdAt || '');
-        const bTime = Date.parse(b.createdAt || '');
-        const aHasDate = Number.isFinite(aTime);
-        const bHasDate = Number.isFinite(bTime);
-        if (aHasDate !== bHasDate) return aHasDate ? -1 : 1;
-        if (aHasDate && aTime !== bTime) return sortOrder === 'oldest' ? aTime - bTime : bTime - aTime;
-        const idOrder = Number(a.contractId) - Number(b.contractId);
-        return sortOrder === 'oldest' ? idOrder : -idOrder;
-      });
       renderTable(filtered);
       updateCounts();
     };
 
     searchInput.addEventListener('input', () => { clientsPage = 1; applyFilters(); });
-    clientAddedSort.addEventListener('change', () => { clientsPage = 1; applyFilters(); });
 
     filterTabs.forEach(tab => {
       tab.addEventListener('click', () => {
@@ -3364,7 +3686,6 @@
           : (c.nextType === 'needs_monthly' ? 'Needs monthly (set on Import page)' : 'Downpayment'));
       return {
         id: c.accountCode,
-        createdAt: c.createdAt,
         client: c.name,
         property: c.propertyAddress || c.accountCode,
         totalPrice: c.totalPrice,
@@ -6652,13 +6973,125 @@
     })();
 
     /* ==========================================
+       THEME TOGGLE (light / dark)
+    ========================================== */
+    const THEME_KEY = 'IHC_THEME';
+    const themeBtn = document.getElementById('themeToggleBtn');
+
+    /* js/dues-report.js and js/clerk-reports.js hard-code light colors, so
+       recolor whatever they render inside #clerkReports while in dark mode. */
+    const duesHost = document.getElementById('clerkReports');
+    const DUES_NONE = '__none__';
+    const duesRGB = (str) => {
+      const m = String(str).match(/rgba?\(([^)]+)\)/);
+      if (!m) return null;
+      const p = m[1].split(/[,\s/]+/).filter(Boolean).map(parseFloat);
+      return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+    };
+    const duesLum = (c) => (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255;
+    const duesNeutral = (c) => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) < 12;
+
+    function duesSet(el, prop, value) {
+      if (!el.hasAttribute('data-d-orig')) {
+        el.setAttribute('data-d-orig', el.hasAttribute('style') ? el.getAttribute('style') : DUES_NONE);
+      }
+      el.style.setProperty(prop, value, 'important');
+    }
+
+    function duesEffBg(el) {
+      for (let n = el; n && n !== duesHost.parentElement; n = n.parentElement) {
+        const c = duesRGB(getComputedStyle(n).backgroundColor);
+        if (c && c.a > 0.1) return c;
+      }
+      return { r: 15, g: 26, b: 48, a: 1 };
+    }
+
+    function duesPaint() {
+      if (!duesHost) return;
+      duesHost.querySelectorAll('*:not([data-d-paint])').forEach((el) => {
+        el.setAttribute('data-d-paint', '1');
+        const cs = getComputedStyle(el);
+
+        // Surfaces: white -> card, light neutral gray -> input shade
+        const bg = duesRGB(cs.backgroundColor);
+        if (bg && bg.a > 0.9 && duesNeutral(bg)) {
+          const l = duesLum(bg);
+          if (l >= 0.96) duesSet(el, 'background-color', 'var(--bg-card)');
+          else if (l >= 0.88) duesSet(el, 'background-color', 'var(--bg-input)');
+        }
+
+        // Light neutral borders -> theme border
+        ['Top', 'Right', 'Bottom', 'Left'].forEach((side) => {
+          if (parseFloat(cs['border' + side + 'Width']) > 0) {
+            const c = duesRGB(cs['border' + side + 'Color']);
+            if (c && c.a > 0.1 && duesNeutral(c) && duesLum(c) >= 0.8) {
+              duesSet(el, 'border-' + side.toLowerCase() + '-color', 'var(--border)');
+            }
+          }
+        });
+
+        // Dark text sitting on a dark surface -> light text
+        const tc = duesRGB(cs.color);
+        if (tc) {
+          const l = duesLum(tc);
+          if (l < 0.5 && duesLum(duesEffBg(el)) < 0.4) {
+            duesSet(el, 'color', l > 0.3 ? 'var(--text-secondary)' : 'var(--text-primary)');
+          }
+        }
+      });
+    }
+
+    function duesReset() {
+      if (!duesHost) return;
+      duesHost.querySelectorAll('[data-d-paint]').forEach((el) => {
+        if (el.hasAttribute('data-d-orig')) {
+          const o = el.getAttribute('data-d-orig');
+          if (o === DUES_NONE) el.removeAttribute('style'); else el.setAttribute('style', o);
+          el.removeAttribute('data-d-orig');
+        }
+        el.removeAttribute('data-d-paint');
+      });
+    }
+
+    function syncDuesTheme(dark) {
+      duesReset();
+      if (dark) duesPaint();
+    }
+
+    // Repaint whenever the report re-renders (tab switch, refresh, filters)
+    if (duesHost) {
+      let duesRaf = 0;
+      new MutationObserver(() => {
+        if (duesRaf) return;
+        duesRaf = requestAnimationFrame(() => {
+          duesRaf = 0;
+          if (document.documentElement.getAttribute('data-theme') === 'dark') duesPaint();
+        });
+      }).observe(duesHost, { childList: true, subtree: true });
+    }
+
+    function applyTheme(theme, persist) {
+      const dark = theme === 'dark';
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      themeBtn.innerHTML = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '" style="width:14px;height:14px;"></i>' +
+                           '<span>' + (dark ? 'Light Mode' : 'Dark Mode') + '</span>';
+      themeBtn.setAttribute('aria-pressed', String(dark));
+      lucide.createIcons();
+      syncDuesTheme(dark);
+      if (persist) { try { localStorage.setItem(THEME_KEY, theme); } catch (e) {} }
+    }
+
+    themeBtn.addEventListener('click', () => {
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+    });
+    applyTheme(document.documentElement.getAttribute('data-theme') || 'light', false);
+
+    /* ==========================================
        LOGOUT
     ========================================== */
-    document.getElementById('logoutBtn').addEventListener('click', async () => {
-      if (await window.confirmLogout()) {
-        localStorage.removeItem('IHC_USER');
-        window.location.href = '../log in.html';
-      }
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      localStorage.removeItem('IHC_USER');
+      window.location.href = '../log in.html';
     });
 
     /* ==========================================
