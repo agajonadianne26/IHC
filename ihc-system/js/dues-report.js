@@ -116,6 +116,77 @@
   .dues-modal-foot .dues-pager { padding:0; }
   .dues-modal-empty { text-align:center; padding:34px; color:#94a3b8; }
   @media (max-width:720px) { .dues-modal-box { width:calc(100% - 16px); margin:2vh auto; max-height:96vh; } }
+  /* ---- Dark mode -------------------------------------------------------
+     The admin dashboard sets html[data-theme="dark"] and repaints the dues
+     host with inline styles, but the details modal lives on <body> outside
+     that host. These rules use the dashboard's own theme tokens so the cards
+     and the modal follow the toggle too (light values stay the default). */
+  html[data-theme="dark"] .dues-seg,
+  html[data-theme="dark"] .dues-bar input,
+  html[data-theme="dark"] .dues-bar select,
+  html[data-theme="dark"] .dues-bar label.chk,
+  html[data-theme="dark"] .dues-btn,
+  html[data-theme="dark"] .dues-range,
+  html[data-theme="dark"] .dues-scroll,
+  html[data-theme="dark"] .dues-pager button,
+  html[data-theme="dark"] .dues-modal-tools input,
+  html[data-theme="dark"] .dues-modal-tools select {
+    background: var(--bg-input, #111a31);
+    color: var(--text-primary, #f5f0e1);
+    border-color: var(--border, #2d3858);
+  }
+  html[data-theme="dark"] .dues-seg button { background:transparent; color:var(--text-secondary, #aab3c8); }
+  html[data-theme="dark"] .dues-seg button.on { background:var(--accent-blue, #d4af37); color:#111; }
+  html[data-theme="dark"] .dues-seg button:not(.on):hover { background:var(--bg-main, #0f1a30); color:var(--text-primary, #f5f0e1); }
+  html[data-theme="dark"] .dues-btn:hover { background:var(--bg-main, #0f1a30); border-color:var(--border, #2d3858); }
+  html[data-theme="dark"] .dues-btn.primary { background:#10b981; border-color:#10b981; color:#fff; }
+  html[data-theme="dark"] .dues-btn.primary:hover { background:#059669; }
+  html[data-theme="dark"] .dues-bar label.chk.on { background:rgba(244,63,94,.16); border-color:rgba(244,63,94,.45); color:#fda4af; }
+  html[data-theme="dark"] .dues-updated,
+  html[data-theme="dark"] .dues-sec-head span,
+  html[data-theme="dark"] .dues-kpi small,
+  html[data-theme="dark"] .dues-kpi span,
+  html[data-theme="dark"] .dues-modal-head p,
+  html[data-theme="dark"] .dues-modal-tools span,
+  html[data-theme="dark"] .dues-pager,
+  html[data-theme="dark"] .dues-sub,
+  html[data-theme="dark"] .dues-empty,
+  html[data-theme="dark"] .dues-modal-empty { color:var(--text-secondary, #aab3c8); }
+  html[data-theme="dark"] .dues-range { background:var(--bg-input, #111a31); color:var(--text-primary, #f5f0e1); }
+  html[data-theme="dark"] .dues-kpi { background:var(--bg-card, #18213b); border-color:var(--border, #2d3858); }
+  html[data-theme="dark"] .dues-kpi strong,
+  html[data-theme="dark"] .dues-kpi .dues-kpi-more,
+  html[data-theme="dark"] .dues-h,
+  html[data-theme="dark"] .dues-scope b,
+  html[data-theme="dark"] .dues-table th[data-sort]:hover { color:var(--text-primary, #f5f0e1); }
+  html[data-theme="dark"] .dues-kpi em { background:rgba(244,63,94,.16); color:#fda4af; }
+  html[data-theme="dark"] .dues-kpi .dues-kpi-count { background:var(--bg-input, #111a31); border-color:var(--border, #2d3858); color:var(--text-secondary, #aab3c8); }
+  html[data-theme="dark"] .dues-kpi .dues-kpi-count b { color:var(--text-primary, #f5f0e1); }
+  html[data-theme="dark"] .dues-kpi .meter { background:var(--border-light, #232d4a); }
+  html[data-theme="dark"] .dues-kpi[data-card]:hover { border-color:var(--accent-blue, #d4af37); box-shadow:0 10px 24px rgba(0,0,0,.35); }
+  html[data-theme="dark"] .dues-note { background:rgba(244,63,94,.12); border-color:rgba(244,63,94,.35); color:#fda4af; }
+  html[data-theme="dark"] .dues-scope { background:var(--bg-input, #111a31); border-color:var(--border, #2d3858); color:var(--text-secondary, #aab3c8); }
+  html[data-theme="dark"] .dues-table th { background:var(--bg-input, #111a31); color:var(--text-secondary, #aab3c8); border-bottom-color:var(--border, #2d3858); }
+  html[data-theme="dark"] .dues-table td { border-bottom-color:var(--border-light, #232d4a); }
+  html[data-theme="dark"] .dues-table tbody tr:hover td { background:rgba(148,163,184,.07); }
+  html[data-theme="dark"] .dues-table tfoot td { background:rgba(148,163,184,.07); border-top-color:var(--border, #2d3858); color:var(--text-primary, #f5f0e1); }
+  html[data-theme="dark"] .dues-pill.overdue,
+  html[data-theme="dark"] .dues-pill.Poor,
+  html[data-theme="dark"] .dues-tag { background:rgba(244,63,94,.16); color:#fda4af; }
+  html[data-theme="dark"] .dues-pill.due-today,
+  html[data-theme="dark"] .dues-pill.Fair { background:rgba(245,158,11,.16); color:#fcd34d; }
+  html[data-theme="dark"] .dues-pill.upcoming { background:rgba(59,130,246,.18); color:#93c5fd; }
+  html[data-theme="dark"] .dues-pill.Good { background:rgba(16,185,129,.16); color:#6ee7b7; }
+  html[data-theme="dark"] .dues-pill.New { background:var(--bg-input, #111a31); color:var(--text-secondary, #aab3c8); }
+  html[data-theme="dark"] .dues-bar-rate { background:var(--border-light, #232d4a); }
+  /* The modal is appended to <body>, outside the inline-repainted dues host. */
+  html[data-theme="dark"] .dues-modal-box { background:var(--bg-card, #18213b); border:1px solid var(--border, #2d3858); color:var(--text-primary, #f5f0e1); }
+  html[data-theme="dark"] .dues-modal-head,
+  html[data-theme="dark"] .dues-modal-foot { border-color:var(--border, #2d3858); }
+  html[data-theme="dark"] .dues-modal-head h3 { color:var(--text-primary, #f5f0e1); }
+  html[data-theme="dark"] .dues-modal-x { background:var(--bg-input, #111a31); color:var(--text-secondary, #aab3c8); }
+  html[data-theme="dark"] .dues-modal-x:hover { background:var(--bg-main, #0f1a30); color:var(--text-primary, #f5f0e1); }
+  html[data-theme="dark"] .dues-modal .dues-table { background:transparent; }
   `;
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
