@@ -2414,6 +2414,54 @@
   html[data-theme="dark"] .soa-modal .btn-close-soa { background: #fff; color: #64748b; border-color: #e2e8f0; }
   html[data-theme="dark"] .soa-modal .btn-do-print { color: #fff !important; background: #3b82f6; border-color: #3b82f6; }
 
+  /* ===== FIX: search icon (lucide turns <i> into <svg>) ===== */
+.table-search { position: relative; }
+.table-search > i,
+.table-search > svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+  pointer-events: none;
+  z-index: 1;
+}
+/* show only the first icon if more than one gets inserted */
+.table-search > svg ~ svg,
+.table-search > i ~ svg,
+.table-search > svg ~ i { display: none; }
+
+/* ===== FIX: active Payments tab should be gold in dark mode ===== */
+html[data-theme="dark"] .page-tabs .page-tab.active {
+  background: linear-gradient(135deg, #f0cd6a, #c9a227) !important;
+  color: #111 !important;
+  box-shadow: 0 2px 8px rgba(212,175,55,0.25);
+}
+html[data-theme="dark"] .page-tabs .page-tab:not(.active):hover {
+  background: rgba(212,175,55,0.10);
+  color: #f3d98b;
+}
+
+/* ===== FIX: single, positioned search icon ===== */
+.table-search .search-ico {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+/* hide any stray lucide icons inside the search box */
+.table-search > i,
+.table-search > svg:not(.search-ico) { display: none !important; }
+
+/* ===== FIX: Outstanding Balance text was too dark on dark mode ===== */
+html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important; }
+
   </style>
   <link rel="stylesheet" href="../css/soa.css?v=4">
 </head>
@@ -2594,7 +2642,7 @@
             </div>
             <div class="table-tools">
               <div class="table-search">
-                <i data-lucide="search"></i>
+                <svg class="search-ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input type="text" id="tableSearch" placeholder="Search client or contract ID...">
               </div>
               <select id="clientSortOrder" class="client-sort" aria-label="Sort assigned clients by contract date">
@@ -2689,7 +2737,7 @@
                 </div>
                 <div class="table-tools">
                   <div class="table-search">
-                    <i data-lucide="search"></i>
+                    <svg class="search-ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                     <input type="text" id="hfSearch" placeholder="Search client or OR / reference...">
                   </div>
                   <div class="filter-tabs" id="hfFilterTabs">
@@ -2953,7 +3001,7 @@
                   <strong id="impReviewTitle" style="font-size:13px;"></strong>
                   <div class="imp-actions">
                     <div class="imp-search">
-                      <i data-lucide="search"></i>
+                      <svg class="search-ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                       <input type="search" id="impReviewSearch" placeholder="Search buyer or code">
                     </div>
                     <button class="imp-btn-sm" id="impReviewNeedsMonthly" type="button" style="height:34px;" aria-pressed="false" title="Show only accounts that still have no monthly amount">Needs monthly</button>
