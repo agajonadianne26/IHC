@@ -2491,7 +2491,7 @@
             <small id="sidebarRole">Role</small>
           </div>
         </div>
-        <button class="btn-logout-sidebar btn-theme" id="themeToggleBtn" type="button" aria-pressed="false">
+        <button class="btn-logout-sidebar btn-theme" id="themeToggleBtn" data-theme-toggle type="button" aria-pressed="false">
           <i data-lucide="moon" style="width:14px;height:14px;"></i>
           <span>Dark Mode</span>
         </button>
@@ -3381,7 +3381,7 @@
                 <strong style="font-size:12px; display:block;">Dark Mode</strong>
                 <span style="font-size:11px; color:var(--text-muted);">Switch between light and dark appearance</span>
               </div>
-              <button class="btn-primary" id="themeToggleBtn" type="button" aria-pressed="false">
+              <button class="btn-primary" id="themeToggleBtnSettings" data-theme-toggle type="button" aria-pressed="false">
                 <i data-lucide="moon" style="width:14px;height:14px;"></i>
                 <span>Dark Mode</span>
               </button>
@@ -7231,7 +7231,7 @@
        THEME TOGGLE (light / dark)
     ========================================== */
     const THEME_KEY = 'IHC_THEME';
-    const themeBtn = document.getElementById('themeToggleBtn');
+    const themeBtns = document.querySelectorAll('[data-theme-toggle]');
 
     /* js/dues-report.js and js/clerk-reports.js hard-code light colors, so
        recolor whatever they render inside #clerkReports while in dark mode. */
@@ -7328,21 +7328,21 @@
     function applyTheme(theme, persist) {
       const dark = theme === 'dark';
       document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-      if (themeBtn) {
-        themeBtn.innerHTML = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '" style="width:14px;height:14px;"></i>' +
-                             '<span>' + (dark ? 'Light Mode' : 'Dark Mode') + '</span>';
-        themeBtn.setAttribute('aria-pressed', String(dark));
-      }
+      themeBtns.forEach((btn) => {
+        btn.innerHTML = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '" style="width:14px;height:14px;"></i>' +
+                        '<span>' + (dark ? 'Light Mode' : 'Dark Mode') + '</span>';
+        btn.setAttribute('aria-pressed', String(dark));
+      });
       lucide.createIcons();
       syncDuesTheme(dark);
       if (persist) { try { localStorage.setItem(THEME_KEY, theme); } catch (e) {} }
     }
 
-    if (themeBtn) {
-      themeBtn.addEventListener('click', () => {
+    themeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
         applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
       });
-    }
+    });
     applyTheme(document.documentElement.getAttribute('data-theme') || 'light', false);
 
     /* ==========================================
