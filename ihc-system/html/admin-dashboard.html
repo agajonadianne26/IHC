@@ -2001,11 +2001,11 @@
         <!-- CHARTS -->
         <section class="chart-grid">
           <div class="chart-card">
-            <div class="chart-card-title">6-Month Cash Flow Forecast vs. Actual</div>
-            <div class="chart-card-sub">Apr – Sep 2026 Collections Overview</div>
-            <div class="chart-wrap">
-              <canvas id="cashFlowChart"></canvas>
-            </div>
+              <div class="chart-card-title">6-Month Cash Flow Forecast vs. Actual</div>
+              <div class="chart-card-sub">July – December 2026 Collections Overview</div>
+              <div class="chart-wrap">
+               <canvas id="cashFlowChart"></canvas>
+              </div>
           </div>
 
           <div class="chart-card">
@@ -2899,127 +2899,70 @@
        CHARTS
     ========================================== */
     // Cash Flow Chart
-    const cashFlowCtx = document.getElementById('cashFlowChart').getContext('2d');
-    cashFlowChartInstance = new Chart(cashFlowCtx, {
-      type: 'bar',
-      data: {
-        labels: ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'],
-        datasets: [
-          {
-            label: 'Forecast',
-            data: [420000, 450000, 480000, 500000, 490000, 510000],
-            backgroundColor: 'rgba(59,130,246,0.75)',
-            borderColor: 'rgba(59,130,246,1)',
-            borderWidth: 1,
-            borderRadius: 4,
-            barPercentage: 0.7,
-            categoryPercentage: 0.6
-          },
-          {
-            label: 'Actual',
-            data: [395000, 462000, 470000, 510000, 475000, 485000],
-            backgroundColor: 'rgba(16,185,129,0.75)',
-            borderColor: 'rgba(16,185,129,1)',
-            borderWidth: 1,
-            borderRadius: 4,
-            barPercentage: 0.7,
-            categoryPercentage: 0.6
-          }
-        ]
+const cashFlowCtx = document.getElementById('cashFlowChart').getContext('2d');
+cashFlowChartInstance = new Chart(cashFlowCtx, {
+  type: 'bar',
+  data: {
+    labels: ['July', 'August', 'September', 'October', 'November', 'December'],
+    datasets: [
+      {
+        label: 'Forecast',
+        data: [420000, 450000, 480000, 500000, 490000, 510000],
+        backgroundColor: 'rgba(59,130,246,0.75)',
+        borderColor: 'rgba(59,130,246,1)',
+        borderWidth: 1,
+        borderRadius: 4,
+        barPercentage: 0.7,
+        categoryPercentage: 0.6
       },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            position: 'top',
-            align: 'end',
-            labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'rectRounded', font: { size: 10, weight: '600' } }
-          },
-          tooltip: {
-            backgroundColor: '#0f172a',
-            titleFont: { size: 11 },
-            bodyFont: { size: 11 },
-            padding: 10,
-            cornerRadius: 6,
-            callbacks: {
-              label: (ctx) => ctx.dataset.label + ': ' + formatPHP(ctx.raw)
-            }
-          }
-        },
-        scales: {
-          x: { grid: { display: false }, ticks: { font: { size: 10, weight: '600' }, color: '#94a3b8' } },
-          y: {
-            grid: { color: '#f1f5f9' },
-            ticks: {
-              font: { size: 10 },
-              color: '#94a3b8',
-              callback: (v) => '\u20B1' + (v / 1000).toFixed(0) + 'K'
-            }
-          }
+      {
+        label: 'Actual',
+        data: [395000, 462000, 470000, 510000, 475000, 485000],
+        backgroundColor: 'rgba(16,185,129,0.75)',
+        borderColor: 'rgba(16,185,129,1)',
+        borderWidth: 1,
+        borderRadius: 4,
+        barPercentage: 0.7,
+        categoryPercentage: 0.6
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'top',
+        align: 'end',
+        labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'rectRounded', font: { size: 10, weight: '600' } }
+      },
+      tooltip: {
+        backgroundColor: '#0f172a',
+        titleFont: { size: 11 },
+        bodyFont: { size: 11 },
+        padding: 10,
+        cornerRadius: 6,
+        callbacks: {
+          label: (ctx) => ctx.dataset.label + ': ' + formatPHP(ctx.raw)
         }
       }
-    });
-
-    // Aging Chart — buckets applied by applyAging() once live rows arrive
-    const agingCtx = document.getElementById('agingChart').getContext('2d');
-
-    agingChartInstance = new Chart(agingCtx, {
-      type: 'bar',
-      data: {
-        labels: ['Current', '1–30 Days', '31–60 Days', '61–90 Days', '90+ Days'],
-        datasets: [{
-          label: 'Accounts',
-          data: [0, 0, 0, 0, 0],
-          backgroundColor: [
-            'rgba(16,185,129,0.8)',
-            'rgba(251,191,36,0.8)',
-            'rgba(245,158,11,0.8)',
-            'rgba(244,63,94,0.7)',
-            'rgba(244,63,94,0.9)'
-          ],
-          borderColor: [
-            'rgba(16,185,129,1)',
-            'rgba(251,191,36,1)',
-            'rgba(245,158,11,1)',
-            'rgba(244,63,94,1)',
-            'rgba(244,63,94,1)'
-          ],
-          borderWidth: 1,
-          borderRadius: 4,
-          barPercentage: 0.65
-        }]
-      },
-      options: {
-        indexAxis: 'y',
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: '#0f172a',
-            titleFont: { size: 11 },
-            bodyFont: { size: 11 },
-            padding: 10,
-            cornerRadius: 6,
-            callbacks: {
-              label: (ctx) => ctx.raw + ' account(s)'
-            }
-          }
-        },
-        scales: {
-          x: {
-            grid: { color: '#f1f5f9' },
-            ticks: { font: { size: 10 }, color: '#94a3b8', stepSize: 1 },
-            beginAtZero: true
-          },
-          y: {
-            grid: { display: false },
-            ticks: { font: { size: 10, weight: '600' }, color: '#64748b' }
-          }
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 10, weight: '600' }, color: '#94a3b8' } },
+      y: {
+        min: 0,
+        max: 1000000,
+        grid: { color: '#f1f5f9' },
+        ticks: {
+          stepSize: 100000,
+          font: { size: 10 },
+          color: '#94a3b8',
+          callback: (v) => '\u20B1' + Number(v).toLocaleString('en-PH')
         }
       }
-    });
+    }
+  }
+});
 
     /* ==========================================
        TABLE RENDERING
@@ -3974,14 +3917,36 @@
       return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
     }
 
-    function applyCashFlow(cf) {
-      if (!cashFlowChartInstance || !cf || !Array.isArray(cf.labels)) return;
-      cashFlowChartInstance.data.labels = cf.labels;
-      if (cashFlowChartInstance.data.datasets[1]) {
-        cashFlowChartInstance.data.datasets[1].data = Array.isArray(cf.actual) ? cf.actual : [];
-      }
-      cashFlowChartInstance.update();
+function applyCashFlow(cf) {
+  if (!cashFlowChartInstance || !cf || !Array.isArray(cf.labels)) return;
+
+  const targetMonths = ['July', 'August', 'September', 'October', 'November', 'December'];
+  const monthAliases = {
+    jul: 'July', july: 'July',
+    aug: 'August', august: 'August',
+    sep: 'September', sept: 'September', september: 'September',
+    oct: 'October', october: 'October',
+    nov: 'November', november: 'November',
+    dec: 'December', december: 'December'
+  };
+
+  const actualByMonth = {};
+  cf.labels.forEach((rawLabel, idx) => {
+    const key = String(rawLabel || '').trim().toLowerCase().slice(0, 3);
+    const fullMonth = monthAliases[key] || monthAliases[String(rawLabel || '').trim().toLowerCase()];
+    if (fullMonth && Array.isArray(cf.actual)) {
+      actualByMonth[fullMonth] = Number(cf.actual[idx]) || 0;
     }
+  });
+
+  cashFlowChartInstance.data.labels = targetMonths;
+  if (cashFlowChartInstance.data.datasets[1]) {
+    cashFlowChartInstance.data.datasets[1].data = targetMonths.map(
+      (m, i) => (m in actualByMonth ? actualByMonth[m] : (Number(cf.actual?.[i]) || 0))
+    );
+  }
+  cashFlowChartInstance.update();
+}
 
     function applyAging() {
       if (!agingChartInstance) return;
