@@ -97,7 +97,7 @@
           '<p style="font-size:11px;color:#94a3b8;line-height:1.5;margin:10px 0 0;">Each account is placed by its <strong>oldest unpaid installment</strong>. Overdue amount = everything past due today; Balance = whole remaining balance. Accounts return to Current once their overdue installments are paid.</p></div>' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin:16px 0 8px;gap:8px;flex-wrap:wrap;">' +
           '<p class="dues-h" data-el="agingTitle" style="margin:0;"></p>' +
-          '<div class="dues-bar"><input type="search" data-el="agingQ" placeholder="Search client or code"><button type="button" class="dues-btn" data-el="agingRefresh">↻ Refresh</button><button type="button" class="dues-btn" data-el="agingCsv">Export Excel</button></div>' +
+          '<div class="dues-bar"><input type="search" data-el="agingQ" placeholder="Search client or code"><button type="button" class="dues-btn" data-el="agingRefresh">↻ Refresh</button><button type="button" class="dues-btn primary" data-el="agingCsv">⭳ Export Excel</button></div>' +
         '</div>' +
         '<div class="dues-scroll"><table class="dues-table"><thead><tr><th>Client</th><th>Property</th><th>Oldest unpaid due</th><th>Days overdue</th><th>Installments overdue</th><th>Overdue amount</th><th>Balance</th></tr></thead><tbody data-el="agingRows"></tbody></table></div>' +
         '<div data-el="agingPager"></div>' +
@@ -112,7 +112,7 @@
           '<span class="dues-range">Receipts from</span><input type="date" data-el="from"><span class="dues-range">to</span><input type="date" data-el="to">' +
           '<input type="search" class="grow" data-el="collQ" placeholder="Search client, code or OR">' +
           '<button type="button" class="dues-btn" data-el="collRefresh">↻ Refresh</button>' +
-          '<button type="button" class="dues-btn" data-el="collCsv">Export Excel</button>' +
+          '<button type="button" class="dues-btn primary" data-el="collCsv">⭳ Export Excel</button>' +
         '</div>' +
         '<div class="dues-kpis" data-el="collKpis" style="margin-bottom:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));"></div>' +
         '<div class="dues-scroll"><table class="dues-table"><thead><tr><th>Date</th><th>Client</th><th>OR / Invoice</th><th>Method</th><th>Amount</th><th>Remarks</th></tr></thead><tbody data-el="collRows"></tbody></table></div>' +

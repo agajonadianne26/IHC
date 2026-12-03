@@ -2763,7 +2763,7 @@
   ============================================= -->
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
-  <script src="../js/dues-report.js?v=22"></script>
+  <script src="../js/dues-report.js?v=23"></script>
   <script src="../js/admin-reports.js?v=1"></script>
   <script>
   'use strict';
@@ -3457,7 +3457,7 @@
         try {
           const prepared = prepareContractRegister();
           const el = document.getElementById(prepared.elementId);
-          await exportElementToPdf(el, prepared.filename);
+          await exportElementToPdf(el, prepared.filename, ['css', 'legacy'], 'landscape');
           showToast('Contract Register exported as PDF', 'success');
         } catch (err) {
           console.error('Contract Register export failed:', err);
@@ -3812,19 +3812,51 @@
     async function exportElementToPdf(el, filename, pagebreakMode, orientation) {
       if (!el) throw new Error('Report template not found');
       if (typeof html2pdf === 'undefined') throw new Error('PDF library not loaded');
-      await html2pdf().set({
-        margin: [10, 10, 10, 10],
-        filename: filename,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          allowTaint: true,
-          backgroundColor: '#ffffff'
-        },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: orientation || 'portrait' },
-        pagebreak: { mode: pagebreakMode || ['avoid-all', 'css', 'legacy'] }
-      }).from(el).save();
+      let exportTarget = el;
+      let stagingContainer = null;
+      if (el.closest('#reportTemplates')) {
+        stagingContainer = document.createElement('div');
+        stagingContainer.style.cssText = 'width:100%; max-width:100%; box-sizing:border-box; margin:0 auto; background:#ffffff; font-family:Arial,Helvetica,sans-serif; color:#0f172a;';
+        exportTarget = el.cloneNode(true);
+        exportTarget.removeAttribute('id');
+        exportTarget.style.width = '100%';
+        exportTarget.style.maxWidth = '100%';
+        exportTarget.style.boxSizing = 'border-box';
+        exportTarget.querySelectorAll('table').forEach(table => {
+          table.style.width = '100%';
+          table.style.maxWidth = '100%';
+          table.style.tableLayout = 'fixed';
+          table.style.boxSizing = 'border-box';
+          table.querySelectorAll('th, td').forEach(cell => {
+            cell.style.boxSizing = 'border-box';
+            cell.style.whiteSpace = 'normal';
+            cell.style.wordWrap = 'break-word';
+            cell.style.overflowWrap = 'break-word';
+          });
+        });
+        stagingContainer.appendChild(exportTarget);
+        document.body.appendChild(stagingContainer);
+      }
+      try {
+        if (stagingContainer) {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }
+        await html2pdf().set({
+          margin: [10, 10, 10, 10],
+          filename: filename,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            allowTaint: true,
+            backgroundColor: '#ffffff'
+          },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: orientation || 'portrait' },
+          pagebreak: { mode: pagebreakMode || ['avoid-all', 'css', 'legacy'] }
+        }).from(exportTarget).save();
+      } finally {
+        if (stagingContainer) stagingContainer.remove();
+      }
     }
 
     async function generatePdfReport(type) {

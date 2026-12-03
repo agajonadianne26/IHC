@@ -2312,6 +2312,28 @@
     background: #1f2d52 !important;
     border-color: var(--accent-blue) !important;
   }
+  html[data-theme="dark"] #clerkReports .dues-btn:not(.primary),
+  html[data-theme="dark"] #clerkReports .dues-pager button,
+  html[data-theme="dark"] #clerkReports .crep-pager button {
+    background: var(--bg-input) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border) !important;
+  }
+  html[data-theme="dark"] #clerkReports .dues-btn:not(.primary):hover,
+  html[data-theme="dark"] #clerkReports .dues-pager button:hover,
+  html[data-theme="dark"] #clerkReports .crep-pager button:hover {
+    background: var(--bg-card) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--accent-blue) !important;
+  }
+  html[data-theme="dark"] #clerkReports .dues-btn.primary {
+    background: #10b981 !important;
+    color: #fff !important;
+    border-color: #10b981 !important;
+  }
+  html[data-theme="dark"] #clerkReports .dues-updated {
+    color: var(--text-secondary) !important;
+  }
 
   /* Paper documents stay light so they print correctly */
   html[data-theme="dark"] .soa-modal .btn-close-soa { background: #fff; color: #64748b; border-color: #e2e8f0; }
@@ -3504,8 +3526,8 @@
   <script src="../js/portal-store.js"></script>
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
-  <script src="../js/dues-report.js?v=21"></script>
-  <script src="../js/clerk-reports.js?v=7"></script>
+  <script src="../js/dues-report.js?v=22"></script>
+  <script src="../js/clerk-reports.js?v=8"></script>
   <!-- SheetJS: reads the collection workbook in the browser for Import Accounts -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script>

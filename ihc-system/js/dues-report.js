@@ -137,16 +137,24 @@
   html[data-theme="dark"] .dues-pager button,
   html[data-theme="dark"] .dues-modal-tools input,
   html[data-theme="dark"] .dues-modal-tools select {
-    background: var(--bg-input, #111a31);
-    color: var(--text-primary, #f5f0e1);
-    border-color: var(--border, #2d3858);
+    background: var(--bg-input, #111a31) !important;
+    color: var(--text-primary, #f5f0e1) !important;
+    border-color: var(--border, #2d3858) !important;
   }
-  html[data-theme="dark"] .dues-seg button { background:transparent; color:var(--text-secondary, #aab3c8); }
-  html[data-theme="dark"] .dues-seg button.on { background:var(--accent-blue, #d4af37); color:#111; }
-  html[data-theme="dark"] .dues-seg button:not(.on):hover { background:var(--bg-main, #0f1a30); color:var(--text-primary, #f5f0e1); }
-  html[data-theme="dark"] .dues-btn:hover { background:var(--bg-main, #0f1a30); border-color:var(--border, #2d3858); }
-  html[data-theme="dark"] .dues-btn.primary { background:#10b981; border-color:#10b981; color:#fff; }
-  html[data-theme="dark"] .dues-btn.primary:hover { background:#059669; }
+  html[data-theme="dark"] .dues-seg button { background:transparent !important; color:var(--text-secondary, #aab3c8) !important; }
+  html[data-theme="dark"] .dues-seg button.on { background:var(--accent-blue, #d4af37) !important; color:#111 !important; }
+  html[data-theme="dark"] .dues-seg button:not(.on):hover { background:var(--bg-main, #0f1a30) !important; color:var(--text-primary, #f5f0e1) !important; }
+  html[data-theme="dark"] .dues-btn:not(.primary):hover,
+  html[data-theme="dark"] .dues-pager button:hover { background:var(--bg-main, #0f1a30) !important; border-color:var(--border, #2d3858) !important; }
+  html[data-theme="dark"] .dues-btn.primary { background:#10b981 !important; border-color:#10b981 !important; color:#fff !important; }
+  html[data-theme="dark"] .dues-btn.primary:hover { background:#059669 !important; }
+  html[data-theme="dark"] .dues-bar label.chk.on { background:rgba(244,63,94,.16) !important; border-color:rgba(244,63,94,.45) !important; color:#fda4af !important; }
+  html[data-theme="dark"] .dues-btn:not(.primary),
+  html[data-theme="dark"] .dues-pager button {
+    background:var(--bg-input, #111a31) !important;
+    color:var(--text-primary, #f5f0e1) !important;
+    border-color:var(--border, #2d3858) !important;
+  }
   html[data-theme="dark"] .dues-bar label.chk.on { background:rgba(244,63,94,.16); border-color:rgba(244,63,94,.45); color:#fda4af; }
   html[data-theme="dark"] .dues-updated,
   html[data-theme="dark"] .dues-sec-head span,
