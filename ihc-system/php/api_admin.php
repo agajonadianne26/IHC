@@ -1254,6 +1254,7 @@ try {
         $register[] = [
             'id' => 'IHC-' . $id,
             'contractId' => $id,
+            'createdAt' => (string)($c['created_at'] ?? ''),
             'client' => (string)$c['client_name'],
             'property' => $property,
             'tcp' => $tcp,

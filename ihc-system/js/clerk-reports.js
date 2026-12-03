@@ -18,6 +18,8 @@
   .crep-grid2 { display:grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap:14px; }
   @media (max-width: 1100px) { .crep-grid2 { grid-template-columns: 1fr; } }
   .crep-card { border:1px solid #e2e8f0; border-radius:10px; background:#fff; padding:14px; }
+  .crep-chart-card { display:flex; flex-direction:column; }
+  .crep-chart-card .crep-chart { margin-top:auto; }
   .crep-card h4 { margin:0 0 10px; font-size:13px; }
   .crep-bars { display:flex; flex-direction:column; gap:8px; }
   .crep-bar { display:grid; grid-template-columns: 130px 1fr 150px; gap:10px; align-items:center; font-size:12px; cursor:pointer; padding:4px 6px; border-radius:6px; }
@@ -26,8 +28,11 @@
   .crep-bar .fill { height:100%; border-radius:5px; }
   .crep-bar .num { text-align:right; color:#334155; }
   .crep-bar .num small { display:block; color:#94a3b8; font-size:10.5px; }
-  .crep-months { display:flex; align-items:flex-end; gap:12px; height:170px; padding:8px 4px 0; }
-  .crep-month { flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:11px; color:#64748b; height:100%; justify-content:flex-end; }
+  .crep-chart { display:flex; gap:8px; height:170px; }
+  .crep-y-axis { box-sizing:border-box; flex:0 0 64px; display:flex; flex-direction:column; justify-content:space-between; padding:31px 0 18px; color:#64748b; font-size:10px; line-height:1; text-align:right; }
+  .crep-months { position:relative; flex:1; min-width:0; display:flex; align-items:flex-end; gap:12px; height:170px; padding:0 4px; box-sizing:border-box; }
+  .crep-months::before { content:''; position:absolute; z-index:0; top:31px; right:4px; bottom:18px; left:4px; background:repeating-linear-gradient(to bottom, var(--border, #e2e8f0) 0 1px, transparent 1px 30px); pointer-events:none; }
+  .crep-month { position:relative; z-index:1; flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:11px; color:#64748b; height:100%; justify-content:flex-end; }
   .crep-month .pair { display:flex; gap:3px; align-items:flex-end; height:120px; }
   .crep-month .pair i { width:14px; border-radius:3px 3px 0 0; display:block; }
   .crep-legend { display:flex; gap:14px; font-size:11px; color:#64748b; margin-top:8px; }
@@ -104,7 +109,7 @@
       '</div>' +
       '<div class="crep-pane" data-pane="collections" hidden>' +
         '<div class="crep-grid2" style="margin-bottom:14px;">' +
-          '<div class="crep-card"><h4>Due vs collected — last 6 months</h4><div class="crep-months" data-el="months"></div>' +
+          '<div class="crep-card crep-chart-card"><h4>Due vs collected — last 6 months</h4><div class="crep-chart"><div class="crep-y-axis" data-el="amountAxis" aria-label="Amount in Philippine pesos"></div><div class="crep-months" data-el="months"></div></div>' +
             '<div class="crep-legend"><span style="--c:#cbd5e1">Due</span><span style="--c:#10b981">Collected</span></div></div>' +
           '<div class="crep-card"><h4>Monthly summary</h4><div class="dues-scroll" style="border:0;"><table class="dues-table" style="min-width:0;"><thead><tr><th>Month</th><th>Due</th><th>Collected</th><th>Rate</th></tr></thead><tbody data-el="monthRows"></tbody></table></div></div>' +
         '</div>' +
@@ -121,9 +126,11 @@
 
     const $ = (n) => root.querySelector('[data-el="' + n + '"]');
     const pane = (t) => root.querySelector('[data-pane="' + t + '"]');
+    const collFrom = pane('collections').querySelector('[data-el="from"]');
+    const collTo = pane('collections').querySelector('[data-el="to"]');
     let dues = null;
-    $('from').value = state.from;
-    $('to').value = state.to;
+    collFrom.value = state.from;
+    collTo.value = state.to;
 
     function agingFiltered() {
       const d = state.data;
@@ -186,9 +193,21 @@
       const d = state.data;
       if (!d) return;
       const max = Math.max(1, ...d.months.map(m => Math.max(m.due, m.collected)));
+      const rawStep = max / 4;
+      const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+      const normalizedStep = rawStep / magnitude;
+      const stepFactor = normalizedStep <= 1 ? 1 : normalizedStep <= 2 ? 2 : normalizedStep <= 2.5 ? 2.5 : normalizedStep <= 5 ? 5 : 10;
+      const tickStep = stepFactor * magnitude;
+      const scaleMax = tickStep * 4;
+      const barHeight = value => value > 0 ? Math.max(3, Math.round(value / scaleMax * 120)) : 0;
+      const axisAmount = value => '₱' + Number(value).toLocaleString('en-PH', { notation: 'compact', maximumFractionDigits: 1 });
+      $('amountAxis').innerHTML = [4, 3, 2, 1, 0].map(tick => {
+        const amount = tick * tickStep;
+        return '<span title="' + esc(php(amount)) + '">' + esc(axisAmount(amount)) + '</span>';
+      }).join('');
       $('months').innerHTML = d.months.map(m =>
         '<div class="crep-month" title="' + esc(m.label + ': due ' + php(m.due) + ', collected ' + php(m.collected)) + '">' +
-          '<div class="pair"><i style="height:' + Math.round(m.due / max * 120) + 'px;background:#cbd5e1;"></i><i style="height:' + Math.round(m.collected / max * 120) + 'px;background:#10b981;"></i></div>' +
+          '<div class="pair"><i style="height:' + barHeight(m.due) + 'px;background:#cbd5e1;"></i><i style="height:' + barHeight(m.collected) + 'px;background:#10b981;"></i></div>' +
           '<span>' + esc(m.label.split(' ')[0]) + '</span></div>').join('');
       $('monthRows').innerHTML = d.months.slice().reverse().map(m =>
         '<tr><td><strong>' + esc(m.label) + '</strong></td><td>' + php(m.due) + '</td><td>' + php(m.collected) + '</td><td>' + (m.rate == null ? '—' : m.rate + '%') + '</td></tr>').join('');
@@ -255,7 +274,6 @@
     }
 
     $('agingRefresh').addEventListener('click', () => { state.data = null; loadPortfolio(); });
-    $('collRefresh').addEventListener('click', () => { state.data = null; loadPortfolio(); });
     $('tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (b) show(b.dataset.t); });
     $('bars').addEventListener('click', (e) => {
       const b = e.target.closest('.crep-bar[data-b]');
@@ -266,13 +284,24 @@
     });
     $('agingQ').addEventListener('input', () => { state.agingPage = 1; renderAging(); });
     $('collQ').addEventListener('input', () => { state.collPage = 1; renderCollections(); });
-    const onRange = () => {
-      if (!$('from').value || !$('to').value) return;
-      state.from = $('from').value; state.to = $('to').value; state.collPage = 1;
+    const refreshCollections = () => {
+      if (!collFrom.value || !collTo.value) return;
+      state.from = collFrom.value;
+      state.to = collTo.value;
+      state.collPage = 1;
+      state.data = null;
       loadPortfolio();
     };
-    $('from').addEventListener('change', onRange);
-    $('to').addEventListener('change', onRange);
+    let collRangeTimer;
+    const scheduleCollectionsRefresh = () => {
+      clearTimeout(collRangeTimer);
+      collRangeTimer = setTimeout(refreshCollections, 150);
+    };
+    [collFrom, collTo].forEach(input => {
+      input.addEventListener('input', scheduleCollectionsRefresh);
+      input.addEventListener('change', scheduleCollectionsRefresh);
+    });
+    $('collRefresh').addEventListener('click', refreshCollections);
     // Report-style CSVs (same helpers as Dues & Performance): title, summary,
     // then every row of the current filter with a total line.
     const C = window.IHCDues && window.IHCDues.csv;

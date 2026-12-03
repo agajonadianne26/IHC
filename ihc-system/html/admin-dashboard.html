@@ -443,7 +443,8 @@
       position: relative;
     }
 
-    .header-search i {
+    .header-search i,
+    .header-search svg {
       position: absolute;
       left: 12px;
       top: 50%;
@@ -451,6 +452,7 @@
       color: var(--text-muted);
       width: 16px;
       height: 16px;
+      pointer-events: none;
     }
 
     .header-search input {
@@ -707,6 +709,18 @@
       background: var(--bg-main);
       border-radius: var(--radius-sm);
       padding: 3px;
+    }
+
+    .ledger-clerk-filter {
+      height: 34px;
+      min-width: 155px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0 10px;
+      font-size: 12px;
+      font-family: inherit;
+      background: var(--bg-input);
+      color: var(--text-primary);
     }
 
     .filter-tab {
@@ -2024,11 +2038,16 @@
               <h2>Payment Monitoring Ledger</h2>
               <p>Contract portfolio &bull; Updated in real-time</p>
             </div>
-            <div class="filter-tabs" id="filterTabs">
-              <button class="filter-tab active" data-filter="all">All <span class="tab-count" id="countAll">0</span></button>
-              <button class="filter-tab" data-filter="due-soon">Due in 3 Days <span class="tab-count" id="countDueSoon">0</span></button>
-              <button class="filter-tab" data-filter="overdue">Overdue <span class="tab-count" id="countOverdue">0</span></button>
-              <button class="filter-tab" data-filter="paid">Paid <span class="tab-count" id="countPaid">0</span></button>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <select id="ledgerClerkFilter" class="ledger-clerk-filter" aria-label="Filter payment ledger by clerk">
+                <option value="">All clerks</option>
+              </select>
+              <div class="filter-tabs" id="filterTabs">
+                <button class="filter-tab active" data-filter="all">All <span class="tab-count" id="countAll">0</span></button>
+                <button class="filter-tab" data-filter="due-soon">Due in 3 Days <span class="tab-count" id="countDueSoon">0</span></button>
+                <button class="filter-tab" data-filter="overdue">Overdue <span class="tab-count" id="countOverdue">0</span></button>
+                <button class="filter-tab" data-filter="paid">Paid <span class="tab-count" id="countPaid">0</span></button>
+              </div>
             </div>
           </div>
 
@@ -2075,8 +2094,16 @@
                 <option value="overdue">Overdue</option>
                 <option value="paid">Current / Settled</option>
               </select>
-              <button class="btn-primary" id="generateRegisterBtn">
-                <i data-lucide="download" style="width:14px;height:14px;"></i> Generate Contract Register
+              <select id="contractSortOrder" aria-label="Sort contracts by date"
+                      style="height:34px; min-width:145px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 10px; font-size:12px; font-family:inherit; background:var(--bg-input); color:var(--text-primary);">
+                <option value="recent">Recent to old</option>
+                <option value="old">Old to recent</option>
+              </select>
+              <button class="btn-primary" id="generateRegisterBtn" type="button">
+                <i data-lucide="download" style="width:14px;height:14px;"></i> Generate Contract Register (PDF)
+              </button>
+              <button class="btn-primary" id="exportContractRegisterExcelBtn" type="button">
+                <i data-lucide="file-spreadsheet" style="width:14px;height:14px;"></i> Export Excel
               </button>
             </div>
           </div>
@@ -2969,6 +2996,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     ========================================== */
     const tableBody = document.getElementById('paymentTableBody');
     const globalSearch = document.getElementById('globalSearch');
+    const ledgerClerkFilter = document.getElementById('ledgerClerkFilter');
     const filterTabs = document.querySelectorAll('.filter-tab');
     const paymentMonitoringSection = document.getElementById('paymentMonitoringSection');
     const paymentLedgerToggleWrap = document.getElementById('paymentLedgerToggleWrap');
@@ -2978,6 +3006,16 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     let paymentLedgerRowCount = 0;
 
     let activeFilter = 'all';
+
+    const renderLedgerClerkFilter = () => {
+      const selectedClerk = ledgerClerkFilter.value;
+      const clerks = Array.from(new Set(contracts.map(c => String(c.clerk || '').trim()).filter(Boolean)))
+        .sort((a, b) => a.localeCompare(b));
+      ledgerClerkFilter.options.length = 0;
+      ledgerClerkFilter.add(new Option('All clerks', ''));
+      clerks.forEach(clerk => ledgerClerkFilter.add(new Option(clerk, clerk)));
+      ledgerClerkFilter.value = clerks.includes(selectedClerk) ? selectedClerk : '';
+    };
 
     const updatePaymentLedgerToggle = (rowCount) => {
       paymentLedgerRowCount = rowCount;
@@ -3057,10 +3095,12 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
 
     const updateCounts = () => {
       const search = globalSearch.value.toLowerCase().trim();
+      const selectedClerk = ledgerClerkFilter.value;
       const filter = (status) => {
         return contracts.filter(c => {
           const matchSearch = !search || c.client.toLowerCase().includes(search) || c.id.toLowerCase().includes(search);
-          return matchSearch && (status === 'all' || c.status === status);
+          const matchClerk = !selectedClerk || c.clerk === selectedClerk;
+          return matchSearch && matchClerk && (status === 'all' || c.status === status);
         });
       };
       document.getElementById('countAll').textContent = filter('all').length;
@@ -3071,10 +3111,12 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
 
     const applyFilters = () => {
       const search = globalSearch.value.toLowerCase().trim();
+      const selectedClerk = ledgerClerkFilter.value;
       const filtered = contracts.filter(c => {
         const matchSearch = !search || c.client.toLowerCase().includes(search) || c.id.toLowerCase().includes(search);
+        const matchClerk = !selectedClerk || c.clerk === selectedClerk;
         const matchFilter = activeFilter === 'all' || c.status === activeFilter;
-        return matchSearch && matchFilter;
+        return matchSearch && matchClerk && matchFilter;
       });
       renderTable(filtered);
       updateCounts();
@@ -3082,6 +3124,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
 
     // Search
     globalSearch.addEventListener('input', applyFilters);
+    ledgerClerkFilter.addEventListener('change', applyFilters);
 
     // Filter tabs
     filterTabs.forEach(tab => {
@@ -3310,18 +3353,37 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     /* ==========================================
        CONTRACTS VIEW
     ========================================== */
+    function sortContractsByDate(rows) {
+      const direction = document.getElementById('contractSortOrder').value === 'old' ? 1 : -1;
+      return rows.slice().sort((a, b) => {
+        const dateA = Date.parse(a.createdAt || '');
+        const dateB = Date.parse(b.createdAt || '');
+        const hasDateA = Number.isFinite(dateA);
+        const hasDateB = Number.isFinite(dateB);
+        if (hasDateA !== hasDateB) return hasDateA ? -1 : 1;
+        if (hasDateA && dateA !== dateB) return (dateA - dateB) * direction;
+        const idA = Number(a.contractId) || Number(String(a.id || '').match(/(\d+)$/)?.[1]) || 0;
+        const idB = Number(b.contractId) || Number(String(b.id || '').match(/(\d+)$/)?.[1]) || 0;
+        return (idA - idB) * direction;
+      });
+    }
+
+    function getVisibleRegisterContracts() {
+      const statusFilter = document.getElementById('contractStatusFilter');
+      return sortContractsByDate(registerContracts.filter(c =>
+        !statusFilter.value || c.status === statusFilter.value
+      ));
+    }
+
     function renderContracts() {
       const body = document.getElementById('contractsBody');
       const statusMap = { 'paid': 'ok', 'due-soon': 'warn', 'overdue': 'danger', 'current': 'ok' };
-      const statusFilter = document.getElementById('contractStatusFilter');
 
       if (!registerContracts.length) {
         body.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted);">No contracts found in the database.</td></tr>';
         return;
       }
-      const filteredContracts = registerContracts.filter(c =>
-        !statusFilter.value || c.status === statusFilter.value
-      );
+      const filteredContracts = getVisibleRegisterContracts();
       if (!filteredContracts.length) {
         body.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted);">No contracts match the selected terms and status.</td></tr>';
         return;
@@ -3348,6 +3410,63 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     }
 
     document.getElementById('contractStatusFilter').addEventListener('change', renderContracts);
+    document.getElementById('contractSortOrder').addEventListener('change', renderContracts);
+
+    const exportContractRegisterExcelBtn = document.getElementById('exportContractRegisterExcelBtn');
+    exportContractRegisterExcelBtn.addEventListener('click', async () => {
+      const originalHtml = exportContractRegisterExcelBtn.innerHTML;
+      exportContractRegisterExcelBtn.disabled = true;
+      exportContractRegisterExcelBtn.textContent = 'Exporting...';
+      try {
+        const csv = window.IHCDues && window.IHCDues.csv;
+        if (!csv || typeof csv.download !== 'function') throw new Error('Excel export is unavailable.');
+
+        const rows = getVisibleRegisterContracts();
+        const lines = [
+          csv.line(['Contract Register']),
+          csv.line(['Generated', fmtDateTime(new Date())]),
+          csv.line([]),
+          csv.line(['Contract ID', 'Client', 'Property', 'Total TCP (PHP)', 'Downpayment (PHP)', 'Outstanding (PHP)', 'Terms (Months)', 'Status', 'Clerk', 'Created Date'])
+        ];
+        let totalTcp = 0, totalDownpayment = 0, totalOutstanding = 0;
+        rows.forEach(contract => {
+          const tcp = Number(contract.tcp) || 0;
+          const downpayment = Number(contract.downpayment) || 0;
+          const outstanding = Number(contract.outstanding) || 0;
+          totalTcp += tcp;
+          totalDownpayment += downpayment;
+          totalOutstanding += outstanding;
+          const status = contract.status === 'paid' ? 'Current / Settled'
+            : contract.status === 'overdue' ? 'Overdue'
+            : contract.status === 'due-soon' ? 'Due Soon'
+            : 'Active / On Track';
+          lines.push(csv.line([
+            contract.id || contract.contractId || '',
+            contract.client || '',
+            contract.property || '',
+            csv.money(tcp),
+            csv.money(downpayment),
+            csv.money(outstanding),
+            Number(contract.terms) || 0,
+            status,
+            contract.clerk || '',
+            contract.createdAt || ''
+          ]));
+        });
+        lines.push(csv.line([]));
+        lines.push(csv.line(['Totals', '', '', csv.money(totalTcp), csv.money(totalDownpayment), csv.money(totalOutstanding)]));
+
+        await csv.download('Contract-Register-' + fmtDateFile(new Date()) + '.xlsx', lines);
+        showToast('Contract Register exported as Excel', 'success');
+      } catch (err) {
+        console.error('Contract Register Excel export failed:', err);
+        showToast('Failed to export Excel: ' + (err.message || 'unknown error'), 'info');
+      } finally {
+        exportContractRegisterExcelBtn.disabled = false;
+        exportContractRegisterExcelBtn.innerHTML = originalHtml;
+        if (window.lucide && lucide.createIcons) lucide.createIcons();
+      }
+    });
 
     function prepareContractRegister() {
       const company = getReportCompanyName();
@@ -3361,10 +3480,11 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
         : 'Active / On Track';
       let totTcp = 0, totDp = 0, totOut = 0;
       const tbody = document.getElementById('cr-tbody');
-      if (!registerContracts.length) {
+      const sortedContracts = sortContractsByDate(registerContracts);
+      if (!sortedContracts.length) {
         tbody.innerHTML = '<tr><td colspan="9" style="padding:10px; text-align:center; color:#64748b; border:1px solid #e5e7eb;">No contracts found in the database.</td></tr>';
       } else {
-        tbody.innerHTML = registerContracts.map(c => {
+        tbody.innerHTML = sortedContracts.map(c => {
           totTcp += Number(c.tcp) || 0;
           totDp += Number(c.downpayment) || 0;
           totOut += Number(c.outstanding) || 0;
@@ -3381,7 +3501,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
             '</tr>';
         }).join('');
       }
-      document.getElementById('cr-count').textContent = registerContracts.length;
+      document.getElementById('cr-count').textContent = sortedContracts.length;
       document.getElementById('cr-tcp').textContent = formatPHP(totTcp);
       document.getElementById('cr-dp').textContent = formatPHP(totDp);
       document.getElementById('cr-out').textContent = formatPHP(totOut);
@@ -3389,6 +3509,130 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       document.getElementById('cr-tot-dp').textContent = formatPHP(totDp);
       document.getElementById('cr-tot-out').textContent = formatPHP(totOut);
       return { elementId: 'tpl-contract-register', filename: 'Contract-Register-' + fileDate + '.pdf' };
+    }
+
+    async function exportContractRegisterPdf(el, filename) {
+      if (!el) throw new Error('Contract Register template not found');
+      if (typeof html2pdf === 'undefined') throw new Error('PDF library not loaded');
+
+      const sourceRows = Array.from(el.querySelector('#cr-tbody').children);
+      const staging = document.createElement('div');
+      staging.style.cssText = 'position:fixed; left:-10000px; top:0; width:287mm; max-width:none; box-sizing:border-box; background:#ffffff; font-family:Arial,Helvetica,sans-serif; color:#0f172a;';
+      document.body.appendChild(staging);
+
+      const options = {
+        margin: 0,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#ffffff' },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+        pagebreak: { mode: ['css', 'legacy'] }
+      };
+
+      try {
+        const starter = document.createElement('div');
+        starter.style.cssText = 'width:1px; height:1px; background:#ffffff;';
+        staging.appendChild(starter);
+        const pdf = await html2pdf().set(options).from(starter).toPdf().get('pdf');
+        staging.removeChild(starter);
+
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        const pageHeight = pdf.internal.pageSize.getHeight();
+        const margin = 5;
+        const contentWidth = pageWidth - margin * 2;
+        const contentHeight = pageHeight - margin * 2;
+        const maxAspect = contentHeight / contentWidth;
+        let rowIndex = 0;
+        let pageNumber = 0;
+
+        while (rowIndex < sourceRows.length) {
+          let chunkSize = Math.min(36, sourceRows.length - rowIndex);
+          let canvas;
+
+          while (true) {
+            const page = el.cloneNode(true);
+            page.removeAttribute('id');
+            page.style.width = '287mm';
+            page.style.maxWidth = '287mm';
+            page.style.boxSizing = 'border-box';
+            page.style.padding = '8px 10px';
+            const header = page.querySelector('#cr-header');
+            if (header) {
+              header.style.paddingBottom = '6px';
+              header.style.marginBottom = '8px';
+            }
+            page.querySelectorAll('table').forEach(table => {
+              table.style.width = '100%';
+              table.style.maxWidth = '100%';
+              table.style.tableLayout = 'fixed';
+              table.style.boxSizing = 'border-box';
+              table.style.fontSize = '8pt';
+              table.querySelectorAll('thead th').forEach((cell, index) => {
+                cell.style.width = ['10%', '13%', '22%', '10%', '10%', '10%', '7%', '10%', '8%'][index] || '';
+              });
+              table.querySelectorAll('th, td').forEach(cell => {
+                cell.style.boxSizing = 'border-box';
+                cell.style.whiteSpace = 'normal';
+                cell.style.wordWrap = 'break-word';
+                cell.style.overflowWrap = 'break-word';
+                cell.style.padding = '2px 4px';
+                cell.style.fontSize = '8pt';
+                cell.style.lineHeight = '1.1';
+              });
+            });
+
+            if (pageNumber > 0) {
+              const summary = page.querySelector('#cr-summary-cards');
+              if (summary) summary.remove();
+            } else {
+              const summary = page.querySelector('#cr-summary-cards');
+              if (summary) {
+                summary.style.gap = '6px';
+                summary.style.marginBottom = '8px';
+                summary.querySelectorAll('div').forEach(card => { card.style.padding = '6px 8px'; });
+              }
+            }
+            if (rowIndex + chunkSize < sourceRows.length) {
+              const totals = page.querySelector('tfoot');
+              if (totals) totals.remove();
+              const note = page.querySelector('#cr-note');
+              if (note) note.remove();
+            }
+
+            const generated = page.querySelector('#cr-generated');
+            if (generated) generated.textContent += ' — Page ' + (pageNumber + 1);
+            const tbody = page.querySelector('#cr-tbody');
+            tbody.innerHTML = '';
+            sourceRows.slice(rowIndex, rowIndex + chunkSize).forEach(row => tbody.appendChild(row.cloneNode(true)));
+
+            staging.appendChild(page);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            canvas = await html2pdf().set(options).from(page).toCanvas().get('canvas');
+            staging.removeChild(page);
+
+            if (canvas.height / canvas.width <= maxAspect || chunkSize === 1) break;
+            chunkSize = Math.max(1, Math.floor(chunkSize * maxAspect / (canvas.height / canvas.width) * 0.9));
+            canvas.width = 0;
+            canvas.height = 0;
+          }
+
+          if (pageNumber > 0) pdf.addPage('a4', 'landscape');
+          const scale = Math.min(contentWidth / canvas.width, contentHeight / canvas.height);
+          const imageWidth = canvas.width * scale;
+          const imageHeight = canvas.height * scale;
+          const image = canvas.toDataURL('image/jpeg', 0.96);
+          pdf.addImage(image, 'JPEG', (pageWidth - imageWidth) / 2, margin, imageWidth, imageHeight, undefined, 'FAST');
+          canvas.width = 0;
+          canvas.height = 0;
+          rowIndex += chunkSize;
+          pageNumber++;
+          generateRegisterBtn.textContent = 'Generating page ' + pageNumber + '...';
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+
+        pdf.save(filename);
+      } finally {
+        staging.remove();
+      }
     }
 
     const generateRegisterBtn = document.getElementById('generateRegisterBtn');
@@ -3400,7 +3644,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
         try {
           const prepared = prepareContractRegister();
           const el = document.getElementById(prepared.elementId);
-          await exportElementToPdf(el, prepared.filename, ['css', 'legacy'], 'landscape');
+          await exportContractRegisterPdf(el, prepared.filename);
           showToast('Contract Register exported as PDF', 'success');
         } catch (err) {
           console.error('Contract Register export failed:', err);
@@ -3970,6 +4214,7 @@ function applyCashFlow(cf) {
         if (!data || !data.success) throw new Error((data && data.message) || 'Load failed');
 
         contracts = (data.rows || []).map(r => Object.assign({}, r, { dueDate: parseLocalDate(r.dueDate) }));
+        renderLedgerClerkFilter();
         registerContracts = data.contracts || [];
         notificationsData = data.notifications || [];
         adminKpis = data.kpis || null;
@@ -5695,7 +5940,7 @@ const closeTempPw = () => {
           <p style="margin:4px 0 0; font-size:14px; font-weight:700; color:#b45309;" id="cs-duesoon"></p>
         </div>
       </div>
-      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:18px;">
+      <div id="cr-summary-cards" style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:18px;">
         <div style="border:1px solid #e5e7eb; border-radius:8px; padding:8px 10px; text-align:center;">
           <p style="margin:0; font-size:16px; font-weight:700;" id="cs-all"></p>
           <p style="margin:2px 0 0; font-size:10px; color:#64748b;">Total Records</p>
@@ -5861,7 +6106,7 @@ const closeTempPw = () => {
 
     <!-- CONTRACT REGISTER -->
     <div id="tpl-contract-register" style="padding:20px 24px;">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #e5e7eb; padding-bottom:12px; margin-bottom:18px;">
+      <div id="cr-header" style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #e5e7eb; padding-bottom:12px; margin-bottom:18px;">
         <div>
           <h1 style="margin:0; font-size:18px; font-weight:700;">Contract Register</h1>
           <p style="margin:4px 0 0; font-size:11px; color:#475569;" id="cr-company"></p>
@@ -5889,7 +6134,7 @@ const closeTempPw = () => {
           <p style="margin:4px 0 0; font-size:14px; font-weight:700; color:#2563eb;" id="cr-out"></p>
         </div>
       </div>
-      <table style="width:100%; border-collapse:collapse; font-size:9px;">
+      <table style="width:100%; border-collapse:collapse; font-size:8pt;">
         <thead>
           <tr style="background:#f1f5f9;">
             <th style="text-align:left; padding:6px 7px; border:1px solid #e5e7eb; font-weight:700;">Contract ID</th>
@@ -5914,7 +6159,7 @@ const closeTempPw = () => {
           </tr>
         </tfoot>
       </table>
-      <p style="margin:10px 0 0; font-size:9px; color:#64748b;">This register reflects live data at generation time.</p>
+      <p id="cr-note" style="margin:10px 0 0; font-size:9px; color:#64748b;">This register reflects live data at generation time.</p>
     </div>
   </div>
 </body>
