@@ -11,7 +11,7 @@
       align-items: center;
       justify-content: center;
       padding: 20px;
-      background: rgba(15, 23, 42, 0.18);
+      background: rgba(2, 6, 23, 0.55);
       backdrop-filter: blur(1px);
       opacity: 0;
       visibility: hidden;
@@ -20,79 +20,73 @@
     .logout-confirm-overlay.is-visible { opacity: 1; visibility: visible; }
     .logout-confirm-dialog {
       width: 100%;
-      max-width: 520px;
+      max-width: 360px;
       overflow: hidden;
-      border: 1.5px solid #dfe3ea;
-      border-radius: 24px;
-      background: #fff;
-      color: #0f172a;
-      box-shadow: 0 12px 35px rgba(15, 23, 42, 0.12);
-      transform: translateY(8px) scale(0.98);
+      border: 1px solid #263653;
+      border-radius: 16px;
+      background: #0f172a;
+      color: #f8fafc;
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.4);
+      transform: translateY(6px) scale(0.98);
       transition: transform 0.2s ease;
       font-family: Inter, system-ui, -apple-system, sans-serif;
     }
     .logout-confirm-overlay.is-visible .logout-confirm-dialog { transform: translateY(0) scale(1); }
     .logout-confirm-content {
-      min-height: 230px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 28px 30px 24px;
+      padding: 22px 20px 18px;
       text-align: center;
     }
     .logout-confirm-icon {
-      width: 54px;
-      height: 54px;
-      margin-bottom: 20px;
-      color: #6366f1;
+      width: 38px;
+      height: 38px;
+      margin-bottom: 12px;
+      color: #fbbf24;
     }
-    .logout-confirm-icon svg { width: 54px; height: 54px; }
+    .logout-confirm-icon svg { width: 38px; height: 38px; }
     .logout-confirm-dialog h2 {
-      margin: 0 0 10px;
-      font-size: 24px;
+      margin: 0 0 6px;
+      font-size: 20px;
       line-height: 1.25;
       font-weight: 800;
-      color: #111827;
+      color: #f8fafc;
     }
     .logout-confirm-dialog p {
       margin: 0;
-      color: #6b7280;
-      font-size: 17px;
-      line-height: 1.5;
+      color: #cbd5e1;
+      font-size: 14px;
+      line-height: 1.4;
     }
     .logout-confirm-actions {
-      height: 72px;
+      height: 52px;
       display: grid;
       grid-template-columns: 1fr 1fr;
-      border-top: 1.5px solid #dfe3ea;
+      border-top: 1px solid #263653;
     }
     .logout-confirm-actions button {
       min-width: 0;
       border: 0;
       border-radius: 0;
-      background: #fff;
-      color: #111827;
+      background: #0f172a;
+      color: #e2e8f0;
       font: inherit;
-      font-size: 18px;
+      font-size: 15px;
       font-weight: 800;
       cursor: pointer;
     }
-    .logout-confirm-actions button + button { border-left: 1.5px solid #dfe3ea; }
+    .logout-confirm-actions button + button { border-left: 1px solid #263653; }
     .logout-confirm-actions button:focus-visible {
       position: relative;
-      outline: 3px solid rgba(99, 102, 241, 0.35);
+      outline: 3px solid rgba(251, 191, 36, 0.45);
       outline-offset: -5px;
     }
-    .logout-confirm-actions .logout-confirm-submit { color: #111827; }
-    .logout-confirm-actions button:hover { background: #f8fafc; }
+    .logout-confirm-actions .logout-confirm-submit { color: #fbbf24; }
+    .logout-confirm-actions button:hover { background: #1e293b; }
     @media (max-width: 560px) {
-      .logout-confirm-dialog { max-width: calc(100vw - 32px); border-radius: 20px; }
-      .logout-confirm-content { min-height: 210px; padding: 24px 20px 20px; }
-      .logout-confirm-dialog h2 { font-size: 22px; }
-      .logout-confirm-dialog p { font-size: 15px; }
-      .logout-confirm-actions { height: 68px; }
-      .logout-confirm-actions button { font-size: 16px; }
+      .logout-confirm-dialog { max-width: min(360px, calc(100vw - 32px)); }
     }
     @media (prefers-reduced-motion: reduce) {
       .logout-confirm-overlay, .logout-confirm-dialog { transition: none; }
@@ -155,24 +149,24 @@
 
     const title = document.createElement('h2');
     title.id = 'logoutConfirmTitle';
-    title.textContent = 'Are you sure?';
+    title.textContent = 'Log out?';
 
     const message = document.createElement('p');
     message.id = 'logoutConfirmMessage';
-    message.textContent = 'You can always log in later to your account.';
+    message.textContent = 'Are you sure you want to log out?';
 
     const actions = document.createElement('div');
     actions.className = 'logout-confirm-actions';
 
     const cancelButton = document.createElement('button');
     cancelButton.type = 'button';
-    cancelButton.textContent = 'No';
+    cancelButton.textContent = 'Cancel';
     cancelButton.addEventListener('click', () => closeConfirmation(false));
 
     const logoutButton = document.createElement('button');
     logoutButton.type = 'button';
     logoutButton.className = 'logout-confirm-submit';
-    logoutButton.textContent = 'Yes, Logout';
+    logoutButton.textContent = 'Log out';
     logoutButton.addEventListener('click', () => closeConfirmation(true));
 
     content.append(icon, title, message);
