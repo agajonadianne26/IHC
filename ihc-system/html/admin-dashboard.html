@@ -137,7 +137,7 @@
     .btn-primary.btn-white:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .report-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
-    .report-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow-sm); position: relative; overflow: hidden; }
+    .report-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow-sm); position: relative; overflow: hidden; display: flex; flex-direction: column; }
     .report-card .rp-icon { width: 40px; height: 40px; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
     .report-card .rp-icon.blue { background: #eff6ff; color: var(--accent-blue); }
     .report-card .rp-icon.emerald { background: var(--accent-emerald-bg); color: var(--accent-emerald); }
@@ -145,7 +145,7 @@
     .report-card .rp-icon.rose { background: var(--accent-rose-bg); color: var(--accent-rose); }
     .report-card h3 { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
     .report-card p { font-size: 11px; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5; }
-    .report-card .btn-primary { height: 30px; font-size: 11px; }
+    .report-card .btn-primary { height: 30px; font-size: 11px; margin-top: auto; align-self: flex-start; }
     .report-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
     .report-period { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--bg-card); }
     .report-period button { border: 0; background: transparent; padding: 0 14px; height: 36px; font: inherit; font-size: 12px; font-weight: 600; color: var(--text-secondary); cursor: pointer; transition: background .18s ease, color .18s ease; }
@@ -3107,7 +3107,7 @@ html[data-theme="dark"] .calc-btn.eq {
   ============================================= -->
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
-  <script src="../js/dues-report.js?v=23"></script>
+  <script src="../js/dues-report.js?v=25"></script>
   <script src="../js/admin-reports.js?v=1"></script>
   <script>
   'use strict';
