@@ -2531,23 +2531,22 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         </a>
       </nav>
 
-      <div class="sidebar-footer">
-        <div class="sidebar-admin">
-          <div class="sidebar-avatar" id="sidebarAvatar">JC</div>
-          <div class="sidebar-admin-info">
-            <strong id="sidebarName">User</strong>
-            <small id="sidebarRole">Role</small>
-          </div>
-        </div>
-        <button class="btn-logout-sidebar btn-theme" id="themeToggleBtn" data-theme-toggle type="button" aria-pressed="false">
-          <i data-lucide="moon" style="width:14px;height:14px;"></i>
-          <span>Dark Mode</span>
-        </button>
-        <button class="btn-logout-sidebar" id="logoutBtn">
-          <i data-lucide="log-out" style="width:14px;height:14px;"></i>
-          <span>Sign Out</span>
-        </button>
-      </div>
+    <div class="sidebar-footer">
+  <div class="sidebar-admin">
+    <div class="sidebar-avatar" id="sidebarAvatar">JC</div>
+    <div class="sidebar-admin-info">
+      <strong id="sidebarName">User</strong>
+      <small id="sidebarRole">Role</small>
+    </div>
+  </div>
+
+ 
+
+  <button class="btn-logout-sidebar" id="logoutBtn" type="button">
+    <i data-lucide="log-out"></i>
+    <span>Sign Out</span>
+  </button>
+</div>
     </aside>
 
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -7393,10 +7392,16 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     });
     applyTheme(document.documentElement.getAttribute('data-theme') || 'light', false);
 
-    /* ==========================================
+       /* ==========================================
        LOGOUT
     ========================================== */
-    document.getElementById('logoutBtn').addEventListener('click', () => {
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      const ok = await ihcConfirm('Sign Out?', {
+        title: 'Sign Out',
+        okText: 'Sign Out',
+        danger: true
+      });
+      if (!ok) return;
       localStorage.removeItem('IHC_USER');
       window.location.href = '../log in.html';
     });
