@@ -50,13 +50,13 @@
   .dues-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
   @media (max-width:1280px) { .dues-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
   @media (max-width:760px) { .dues-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-  .dues-kpi { position:relative; border:1px solid #e2e8f0; border-radius:12px; padding:14px 14px 12px; background:#fff; overflow:hidden; }
+  .dues-kpi { position:relative; border:1px solid #e2e8f0; border-radius:12px; padding:14px 14px 12px; background:#fff; overflow:hidden; display:flex; flex-direction:column; }
   .dues-kpi::before { content:''; position:absolute; left:0; top:0; right:0; height:3px; background:var(--k,#94a3b8); }
   .dues-kpi small { display:block; font-size:10.5px; color:#64748b; text-transform:uppercase; letter-spacing:.5px; font-weight:700; }
   .dues-kpi strong { display:block; font-size:19px; margin-top:6px; color:#0f172a; letter-spacing:-.3px; }
   .dues-kpi span { display:block; font-size:11.5px; color:#64748b; margin-top:3px; }
   .dues-kpi em { display:inline-block; font-style:normal; font-size:10px; font-weight:700; padding:1px 6px; border-radius:999px; background:#fff1f2; color:#9f1239; margin-left:4px; vertical-align:1px; }
-  .dues-kpi .dues-kpi-count { display:inline-flex; align-items:baseline; gap:5px; margin-top:9px; padding:3px 10px; border-radius:999px; background:#f8fafc; border:1px solid #e2e8f0; color:#64748b; font-size:11px; font-weight:600; }
+  .dues-kpi .dues-kpi-count { align-self:flex-start; display:inline-flex; align-items:baseline; gap:5px; margin-top:9px; padding:3px 10px; border-radius:999px; background:#f8fafc; border:1px solid #e2e8f0; color:#64748b; font-size:11px; font-weight:600; }
   .dues-kpi .dues-kpi-count b { font-size:13px; font-weight:700; color:#334155; }
   .dues-kpi .meter { height:6px; border-radius:3px; background:#f1f5f9; overflow:hidden; margin-top:8px; }
   .dues-kpi .meter i { display:block; height:100%; background:var(--k); }
@@ -92,7 +92,7 @@
   .dues-kpi[data-card] { cursor:pointer; transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
   .dues-kpi[data-card]:hover { transform:translateY(-2px); border-color:#fcd34d; box-shadow:0 8px 20px rgba(15,23,42,.10); }
   .dues-kpi[data-card]:focus-visible { outline:2px solid #f59e0b; outline-offset:2px; }
-  .dues-kpi .dues-kpi-more { display:inline-flex; align-items:center; gap:3px; margin-top:8px; font-size:10.5px; font-weight:700; color:#0f172a; opacity:.68; transition:opacity .18s ease; }
+  .dues-kpi .dues-kpi-more { align-self:flex-start; display:inline-flex; align-items:center; gap:3px; margin-top:auto; padding-top:8px; font-size:10.5px; font-weight:700; color:#0f172a; opacity:.68; transition:opacity .18s ease; }
   .dues-kpi[data-card]:hover .dues-kpi-more { opacity:1; }
   .dues-modal { position:fixed; inset:0; z-index:9999; display:none; }
   .dues-modal.open { display:block; }
@@ -768,10 +768,6 @@ const state = {
     '<span>' + esc(c.sub) + '</span>' +
     (c.meter != null ? '<div class="meter"><i style="width:' + Math.min(100, c.meter) + '%"></i></div>' : '') +
     (c.action ? '<span class="dues-kpi-more">View accounts ›</span>' : '') +
-    '<div class="dues-kpi-links">' +
-      '<a class="dues-kpi-link" href="../php/filtered-dues-list.php?type=has_payment">Last Payment Date</a>' +
-      '<a class="dues-kpi-link" href="../php/filtered-dues-list.php?type=reserved">Last Reserved Date</a>' +
-    '</div>' +
   '</div>'
 ).join('');
 
