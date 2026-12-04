@@ -1441,6 +1441,224 @@
       z-index: 90;
     }
 
+    /* ==========================================
+   SCIENTIFIC CALCULATOR (TOOLS VIEW)
+========================================== */
+.calc-layout {
+  display: grid;
+  grid-template-columns: 1fr 290px;
+  gap: 20px;
+  align-items: start;
+}
+
+.calc-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  box-shadow: var(--shadow-md);
+}
+
+.calc-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.calc-mode-group {
+  display: inline-flex;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  gap: 4px;
+}
+
+.calc-mode-btn {
+  padding: 5px 12px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.calc-mode-btn.active {
+  background: var(--accent-blue);
+  color: #fff;
+}
+
+html[data-theme="dark"] .calc-mode-btn.active {
+  color: #111;
+}
+
+.calc-mem-indicator {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-emerald);
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.calc-mem-indicator.visible {
+  opacity: 1;
+}
+
+.calc-screen {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  text-align: right;
+  margin-bottom: 16px;
+  min-height: 94px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  word-break: break-all;
+}
+
+.calc-expr {
+  font-size: 13px;
+  color: var(--text-secondary);
+  min-height: 20px;
+  font-family: 'SF Mono', 'Consolas', monospace;
+}
+
+.calc-display {
+  font-size: 30px;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: -0.5px;
+  font-family: 'SF Mono', 'Consolas', monospace;
+}
+
+.calc-mem-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.calc-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.calc-btn {
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.calc-btn:hover {
+  border-color: var(--accent-blue);
+  transform: translateY(-1px);
+}
+
+.calc-btn:active {
+  transform: translateY(0);
+}
+
+.calc-btn.num {
+  background: var(--bg-card);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.calc-btn.fn {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.calc-btn.op {
+  color: var(--accent-blue);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.calc-btn.danger {
+  color: var(--accent-rose);
+  font-weight: 700;
+}
+
+.calc-btn.second-active {
+  background: var(--accent-blue);
+  color: #fff;
+  border-color: var(--accent-blue);
+}
+
+html[data-theme="dark"] .calc-btn.second-active {
+  color: #111;
+}
+
+.calc-btn.eq {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+html[data-theme="dark"] .calc-btn.eq {
+  background: linear-gradient(135deg, #f0cd6a, #c9a227);
+  border-color: #c9a227;
+  color: #111;
+}
+
+.calc-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 430px;
+  overflow-y: auto;
+}
+
+.calc-hist-item {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  cursor: pointer;
+  text-align: right;
+  transition: border-color var(--transition);
+}
+
+.calc-hist-item:hover {
+  border-color: var(--accent-blue);
+}
+
+.calc-hist-item small {
+  display: block;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.calc-hist-item strong {
+  display: block;
+  font-size: 14px;
+  color: var(--accent-blue);
+  margin-top: 2px;
+}
+
+@media (max-width: 960px) {
+  .calc-layout { grid-template-columns: 1fr; }
+}
+
     .sidebar-overlay.visible { display: block; }
 
     /* ==========================================
@@ -1816,6 +2034,14 @@
           <i data-lucide="settings"></i>
           <span>Settings</span>
         </a>
+      
+        <div class="sidebar-section-label">Tools</div>
+        <a class="sidebar-link" href="#" data-page="calculator">
+          <i data-lucide="calculator"></i>
+          <span>Calculator</span>
+        </a>
+
+    
       </nav>
 
       <div class="sidebar-footer">
@@ -1877,7 +2103,94 @@
 
       <!-- CONTENT -->
       <div class="content">
+        <section class="view" data-view="calculator">
+          <div class="subhead">
+            <div>
+              <h2>Scientific Calculator</h2>
+              <p>Quick amortization, interest, and scientific computations inside the console.</p>
+            </div>
+          </div>
 
+          <div class="calc-layout">
+            <div class="calc-panel">
+              <div class="calc-topbar">
+                <div class="calc-mode-group">
+                  <button type="button" class="calc-mode-btn active" id="calcDegBtn">DEG</button>
+                  <button type="button" class="calc-mode-btn" id="calcRadBtn">RAD</button>
+                </div>
+                <span class="calc-mem-indicator" id="calcMemBadge">M = 0</span>
+              </div>
+
+              <div class="calc-screen">
+                <div class="calc-expr" id="calcExpr"></div>
+                <div class="calc-display" id="calcDisplay">0</div>
+              </div>
+
+              <div class="calc-mem-row">
+                <button type="button" class="calc-btn fn" data-mem="MC">MC</button>
+                <button type="button" class="calc-btn fn" data-mem="MR">MR</button>
+                <button type="button" class="calc-btn fn" data-mem="M+">M+</button>
+                <button type="button" class="calc-btn fn" data-mem="M-">M-</button>
+                <button type="button" class="calc-btn fn" data-mem="MS">MS</button>
+              </div>
+
+              <div class="calc-grid" id="calcKeypad">
+                <button type="button" class="calc-btn fn" id="calc2ndBtn">2nd</button>
+                <button type="button" class="calc-btn fn" data-val="pi">&pi;</button>
+                <button type="button" class="calc-btn fn" data-val="e">e</button>
+                <button type="button" class="calc-btn danger" data-act="clear">AC</button>
+                <button type="button" class="calc-btn danger" data-act="back">&#9003;</button>
+
+                <button type="button" class="calc-btn fn" data-fn="sq" data-alt="cube">x&sup2;</button>
+                <button type="button" class="calc-btn fn" data-fn="inv" data-alt="abs">1/x</button>
+                <button type="button" class="calc-btn fn" data-fn="abs">|x|</button>
+                <button type="button" class="calc-btn fn" data-val="e+">EXP</button>
+                <button type="button" class="calc-btn fn" data-val="%">mod</button>
+
+                <button type="button" class="calc-btn fn" data-fn="sqrt" data-alt="cbrt">&radic;x</button>
+                <button type="button" class="calc-btn fn" data-val="(">(</button>
+                <button type="button" class="calc-btn fn" data-val=")">)</button>
+                <button type="button" class="calc-btn fn" data-fn="fact">n!</button>
+                <button type="button" class="calc-btn op" data-val="/">&divide;</button>
+
+                <button type="button" class="calc-btn fn" data-val="^">x&#696;</button>
+                <button type="button" class="calc-btn num" data-val="7">7</button>
+                <button type="button" class="calc-btn num" data-val="8">8</button>
+                <button type="button" class="calc-btn num" data-val="9">9</button>
+                <button type="button" class="calc-btn op" data-val="*">&times;</button>
+
+                <button type="button" class="calc-btn fn" data-fn="pow10" data-alt="exp">10&#739;</button>
+                <button type="button" class="calc-btn num" data-val="4">4</button>
+                <button type="button" class="calc-btn num" data-val="5">5</button>
+                <button type="button" class="calc-btn num" data-val="6">6</button>
+                <button type="button" class="calc-btn op" data-val="-">&minus;</button>
+
+                <button type="button" class="calc-btn fn" data-fn="log" data-alt="ln">log</button>
+                <button type="button" class="calc-btn num" data-val="1">1</button>
+                <button type="button" class="calc-btn num" data-val="2">2</button>
+                <button type="button" class="calc-btn num" data-val="3">3</button>
+                <button type="button" class="calc-btn op" data-val="+">+</button>
+
+                <button type="button" class="calc-btn fn" data-fn="sin" data-alt="asin">sin</button>
+                <button type="button" class="calc-btn fn" data-fn="cos" data-alt="acos">cos</button>
+                <button type="button" class="calc-btn fn" data-fn="tan" data-alt="atan">tan</button>
+                <button type="button" class="calc-btn num" data-val="0">0</button>
+                <button type="button" class="calc-btn num" data-val=".">.</button>
+                <button type="button" class="calc-btn eq" style="grid-column: 1 / -1;" data-act="eval">=</button>
+              </div>
+            </div>
+
+            <div class="calc-panel">
+              <div class="calc-topbar">
+                <strong style="font-size:13px;">Calculation History</strong>
+                <button type="button" class="btn-print" id="calcClearHistBtn" style="height:26px; font-size:10px;">Clear</button>
+              </div>
+              <div class="calc-history-list" id="calcHistoryList">
+                <p style="font-size:11px; color:var(--text-muted); text-align:center; padding:24px 0;">No calculations yet.</p>
+              </div>
+            </div>
+          </div>
+        </section>
         <!-- ============================
              VIEW: DASHBOARD (default)
         ============================= -->
@@ -1920,7 +2233,11 @@
             <div class="kpi-value rose" id="kpiDueSoon">0</div>
             <div class="kpi-sub">Alert threshold: 5</div>
           </div>
-        </section>
+</section>
+          <!-- ============================
+             VIEW: SCIENTIFIC CALCULATOR
+        ============================= -->
+        
 
         <!-- HOLDING / RESERVATION SUMMARY §12 -->
         <section style="margin-bottom:24px;">
@@ -3283,7 +3600,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     /* ==========================================
        VIEW SWITCHING — Sidebar navigation
     ========================================== */
-    const viewTitles = {
+const viewTitles = {
       requests:      ['Password Requests', 'Staff Password Reset Approvals'],
       dashboard:     ['Payment Monitoring & Analytics', 'Admin Console \u2022 Fiscal Year 2026'],
       contracts:     ['Contracts', 'Contract Portfolio \u2022 Management & Reconciliation'],
@@ -3294,7 +3611,8 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       properties:    ['Property Inventory', 'Master Property List • New Contract Autofill'],
       reports:       ['Reports', 'Generate & Export Collection Reports'],
       audit:         ['Audit Logs', 'Every posting and status change, with actor and timestamp'],
-      settings:      ['Settings', 'System Configuration \u2022 Business Rules, SOA & Bank Rates']
+      settings:      ['Settings', 'System Configuration \u2022 Business Rules, SOA & Bank Rates'],
+      calculator:    ['Scientific Calculator', 'Console Tools \u2022 Financial & Scientific Computation']
     };
 
     function showView(name) {
@@ -5901,9 +6219,243 @@ const closeTempPw = () => {
     /* ==========================================
        LUCIDE ICONS INIT
     ========================================== */
+    /* ==========================================
+       SCIENTIFIC CALCULATOR CONTROLLER
+    ========================================== */
+    (function initScientificCalculator() {
+      const displayEl = document.getElementById('calcDisplay');
+      const exprEl = document.getElementById('calcExpr');
+      const histEl = document.getElementById('calcHistoryList');
+      const memBadge = document.getElementById('calcMemBadge');
+      const degBtn = document.getElementById('calcDegBtn');
+      const radBtn = document.getElementById('calcRadBtn');
+      const secondBtn = document.getElementById('calc2ndBtn');
+      if (!displayEl) return;
+
+      let expr = '';
+      let isDeg = true;
+      let isSecond = false;
+      let memory = 0;
+      let hasMemory = false;
+      let justEvaluated = false;
+      const history = [];
+
+      const updateMemUI = () => {
+        memBadge.textContent = 'M = ' + Number(memory.toPrecision(10));
+        memBadge.classList.toggle('visible', hasMemory);
+      };
+
+      const factorial = (n) => {
+        if (n < 0 || !Number.isInteger(n) || n > 170) return NaN;
+        let res = 1;
+        for (let i = 2; i <= n; i++) res *= i;
+        return res;
+      };
+
+      const safeEval = (raw) => {
+        if (!raw) return 0;
+        let s = raw
+          .replace(/×/g, '*')
+          .replace(/÷/g, '/')
+          .replace(/−/g, '-')
+          .replace(/\bpi\b/g, 'Math.PI')
+          .replace(/\be\b/g, 'Math.E')
+          .replace(/\^/g, '**');
+        if (!/^[0-9+\-*/().%\sMathPIE*]+$/.test(s)) throw new Error('Invalid expression');
+        const val = Function('"use strict"; return (' + s + ')')();
+        if (!Number.isFinite(val)) throw new Error('Math Error');
+        return Math.round(val * 1e12) / 1e12;
+      };
+
+      const renderHistory = () => {
+        if (!history.length) {
+          histEl.innerHTML = '<p style="font-size:11px; color:var(--text-muted); text-align:center; padding:24px 0;">No calculations yet.</p>';
+          return;
+        }
+        histEl.innerHTML = history.map((item, idx) =>
+          `<div class="calc-hist-item" data-idx="${idx}">
+            <small>${item.expr}</small>
+            <strong>= ${item.result}</strong>
+          </div>`
+        ).join('');
+      };
+
+      histEl.addEventListener('click', (e) => {
+        const item = e.target.closest('.calc-hist-item');
+        if (!item) return;
+        const entry = history[Number(item.dataset.idx)];
+        if (!entry) return;
+        expr = String(entry.result);
+        displayEl.textContent = expr;
+        exprEl.textContent = entry.expr + ' =';
+        justEvaluated = true;
+      });
+
+      document.getElementById('calcClearHistBtn')?.addEventListener('click', () => {
+        history.length = 0;
+        renderHistory();
+      });
+
+      degBtn.addEventListener('click', () => {
+        isDeg = true;
+        degBtn.classList.add('active');
+        radBtn.classList.remove('active');
+      });
+
+      radBtn.addEventListener('click', () => {
+        isDeg = false;
+        radBtn.classList.add('active');
+        degBtn.classList.remove('active');
+      });
+
+      secondBtn.addEventListener('click', () => {
+        isSecond = !isSecond;
+        secondBtn.classList.toggle('second-active', isSecond);
+        document.querySelectorAll('#calcKeypad [data-alt]').forEach((btn) => {
+          const labels = {
+            sq: ['x²', 'x³'], inv: ['1/x', '|x|'], sqrt: ['√x', '∛x'],
+            pow10: ['10ˣ', 'eˣ'], log: ['log', 'ln'],
+            sin: ['sin', 'sin⁻¹'], cos: ['cos', 'cos⁻¹'], tan: ['tan', 'tan⁻¹']
+          };
+          const pair = labels[btn.dataset.fn];
+          if (pair) btn.textContent = isSecond ? pair[1] : pair[0];
+        });
+      });
+
+      const applyUnary = (fnKey) => {
+        try {
+          const current = expr ? safeEval(expr) : Number(displayEl.textContent) || 0;
+          const toRad = (x) => (isDeg ? (x * Math.PI) / 180 : x);
+          const fromRad = (x) => (isDeg ? (x * 180) / Math.PI : x);
+          let res;
+          switch (fnKey) {
+            case 'sq':   res = current ** 2; break;
+            case 'cube': res = current ** 3; break;
+            case 'inv':  res = 1 / current; break;
+            case 'abs':  res = Math.abs(current); break;
+            case 'sqrt': res = Math.sqrt(current); break;
+            case 'cbrt': res = Math.cbrt(current); break;
+            case 'fact': res = factorial(current); break;
+            case 'pow10':res = 10 ** current; break;
+            case 'exp':  res = Math.exp(current); break;
+            case 'log':  res = Math.log10(current); break;
+            case 'ln':   res = Math.log(current); break;
+            case 'sin':  res = Math.sin(toRad(current)); break;
+            case 'cos':  res = Math.cos(toRad(current)); break;
+            case 'tan':  res = Math.tan(toRad(current)); break;
+            case 'asin': res = fromRad(Math.asin(current)); break;
+            case 'acos': res = fromRad(Math.acos(current)); break;
+            case 'atan': res = fromRad(Math.atan(current)); break;
+            default: return;
+          }
+          if (!Number.isFinite(res)) throw new Error('Math Error');
+          res = Math.round(res * 1e12) / 1e12;
+          exprEl.textContent = `${fnKey}(${current})`;
+          expr = String(res);
+          displayEl.textContent = expr;
+          justEvaluated = true;
+        } catch {
+          displayEl.textContent = 'Error';
+          expr = '';
+        }
+      };
+
+      document.getElementById('calcKeypad').addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+
+        if (btn.dataset.act === 'clear') {
+          expr = '';
+          exprEl.textContent = '';
+          displayEl.textContent = '0';
+          justEvaluated = false;
+          return;
+        }
+
+        if (btn.dataset.act === 'back') {
+          if (justEvaluated) { expr = ''; justEvaluated = false; }
+          else expr = expr.slice(0, -1);
+          displayEl.textContent = expr || '0';
+          return;
+        }
+
+        if (btn.dataset.act === 'eval') {
+          if (!expr) return;
+          try {
+            const res = safeEval(expr);
+            history.unshift({ expr, result: res });
+            if (history.length > 25) history.pop();
+            renderHistory();
+            exprEl.textContent = expr + ' =';
+            expr = String(res);
+            displayEl.textContent = expr;
+            justEvaluated = true;
+          } catch {
+            displayEl.textContent = 'Error';
+            expr = '';
+          }
+          return;
+        }
+
+        if (btn.dataset.fn) {
+          const key = isSecond && btn.dataset.alt ? btn.dataset.alt : btn.dataset.fn;
+          applyUnary(key);
+          return;
+        }
+
+        if (btn.dataset.val !== undefined) {
+          const v = btn.dataset.val;
+          if (justEvaluated && /[0-9.(]|pi|e/.test(v)) expr = '';
+          justEvaluated = false;
+          expr += v;
+          displayEl.textContent = expr;
+        }
+      });
+
+      document.querySelectorAll('[data-mem]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cur = Number(displayEl.textContent) || 0;
+          const cmd = btn.dataset.mem;
+          if (cmd === 'MC') { memory = 0; hasMemory = false; }
+          if (cmd === 'MR' && hasMemory) { expr += String(memory); displayEl.textContent = expr; }
+          if (cmd === 'MS') { memory = cur; hasMemory = true; }
+          if (cmd === 'M+') { memory += cur; hasMemory = true; }
+          if (cmd === 'M-') { memory -= cur; hasMemory = true; }
+          updateMemUI();
+        });
+      });
+
+      document.addEventListener('keydown', (e) => {
+        const calcView = document.querySelector('.view[data-view="calculator"]');
+        if (!calcView || !calcView.classList.contains('active')) return;
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+
+        if (/^[0-9+\-*/().%^]$/.test(e.key)) {
+          e.preventDefault();
+          if (justEvaluated && /[0-9.(]/.test(e.key)) expr = '';
+          justEvaluated = false;
+          expr += e.key;
+          displayEl.textContent = expr;
+        } else if (e.key === 'Enter' || e.key === '=') {
+          e.preventDefault();
+          document.querySelector('#calcKeypad [data-act="eval"]')?.click();
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          document.querySelector('#calcKeypad [data-act="back"]')?.click();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          document.querySelector('#calcKeypad [data-act="clear"]')?.click();
+        }
+      });
+    })();
+
+    /* ==========================================
+       LUCIDE ICONS INIT
+    ========================================== */
     lucide.createIcons();
   });
   </script>
+
 
   <script src="../js/html2pdf.bundle.min.js?v=1"></script>
 
