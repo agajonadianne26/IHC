@@ -14,7 +14,6 @@
 (function () {
   'use strict';
 
-  const PERIOD_KEY = 'IHC_ADMIN_REPORT_PERIOD';
   const BUCKETS = ['current', '1-30', '31-60', '61-90', '91-120', '120+', 'settled'];
   const BUCKET_LABELS = {
     current: 'Current (not yet due)',
@@ -112,11 +111,6 @@
     if (el) el.textContent = text || localPeriodLabel(state.period);
   }
   function syncPeriodButtons() {
-    document.querySelectorAll('#reportPeriod [data-period]').forEach(btn => {
-      const on = btn.dataset.period === state.period;
-      btn.classList.toggle('on', on);
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
     setLabel(localPeriodLabel(state.period));
   }
   function setBusy(btn, value) {
@@ -209,12 +203,12 @@
     L.push(line(['Collection rate', '', t.collectedRate == null ? '' : t.collectedRate + '%']));
     L.push(line(['Unpaid installments', rows.length, money(rowTotal(rows, 'amountDue'))]));
     L.push(line(['Carried from earlier', t.carriedCount || 0, money(t.carriedAmount)]));
-    L.push(line(['Expected (Excel projection)', t.expectedCount || 0, money(t.expectedAmount)]));
+    L.push(line(['Projected Annual Collections', t.expectedCount || 0, money(t.expectedAmount)]));
     L.push(line(['Needs monthly (no monthly yet)', t.needsMonthlyCount || 0, money(t.needsMonthlyBalance)]));
     L.push('');
 
     L.push(line(['PER CLERK']));
-    L.push(line(['Clerk', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Expected Excel (PHP)', 'Needs monthly (PHP)']));
+    L.push(line(['Clerk', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Projected Annual Collections (PHP)', 'Needs monthly (PHP)']));
     if ((dues.clerks || []).length) {
       dues.clerks.forEach(c => L.push(line([
         c.name || 'Unassigned', money(c.actualDue), money(c.arrears), money(c.totalDue),
@@ -501,14 +495,6 @@
     document.querySelectorAll('.report-card [data-report]').forEach(btn => {
       btn.addEventListener('click', () => exportOne(btn.dataset.report, btn));
     });
-    document.querySelectorAll('#reportPeriod [data-period]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const period = btn.dataset.period === 'week' ? 'week' : 'month';
-        state.period = period;
-        try { localStorage.setItem(PERIOD_KEY, period); } catch (e) {}
-        syncPeriodButtons();
-      });
-    });
     const all = document.getElementById('generateAllReportsBtn');
     if (all) all.addEventListener('click', () => exportAll(all));
   }
@@ -518,10 +504,7 @@
     if (!document.querySelector('[data-view="reports"]')) return;
     mounted = true;
     opts = options || {};
-    try {
-      const stored = localStorage.getItem(PERIOD_KEY);
-      if (stored === 'week' || stored === 'month') state.period = stored;
-    } catch (e) {}
+    state.period = 'month';
     syncPeriodButtons();
     bind();
   }

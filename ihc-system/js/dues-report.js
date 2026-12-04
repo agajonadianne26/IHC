@@ -23,6 +23,7 @@
   .dues-top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
   .dues-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .dues-seg { display:inline-flex; border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; background:#fff; }
+  .dues-seg[hidden] { display:none !important; }
   .dues-seg button { border:0; background:#fff; padding:0 16px; height:36px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; color:#475569; }
   .dues-seg button + button { border-left:1px solid #e2e8f0; }
   .dues-seg button.on { background:#0f172a; color:#fff; }
@@ -227,7 +228,7 @@
     totalDue: { title: 'Total due accounts', field: 'total', amountLabel: 'Total due' },
     collected: { title: 'Amount collected accounts', field: 'collected', amountLabel: 'Collected' },
     unpaid: { title: 'Still unpaid accounts', field: 'balance', amountLabel: 'Unpaid balance' },
-    expected: { title: 'Expected (Excel) accounts', field: 'expected', amountLabel: 'Expected (Excel)' },
+    expected: { title: 'Projected Annual Collections accounts', field: 'expected', amountLabel: 'Projected Annual Collections' },
     floating: { title: 'Needs-monthly accounts', field: 'needsMonthly', amountLabel: 'Needs-monthly balance' }
   };
   const accountAmount = (a, field) => {
@@ -399,13 +400,16 @@
 
   // ---- Card details modal ---------------------------------------------
   // One modal for the whole page. Every KPI card (Actual due, Arrears,
-  // Total due, Collected, Still unpaid, Expected, Floating) opens it with
+  // Total due, Collected, Still unpaid, Projected Annual Collections, Needs monthly) opens it with
   // the accounts behind that card's money for the CURRENT filters. The
   // clerk dropdown filters those accounts, and Export Excel downloads the
   // list as a real .xlsx (CSV fallback).
   const MODAL_PAGE = 25;
+  // Cards whose modal gets the This week / This month / This year filter
+  // (Projected Annual Collections and Amount collected are excluded).
+  const MODAL_PERIOD_CARDS = { actualDue: 1, arrears: 1, totalDue: 1, unpaid: 1, floating: 1 };
   let modalEl = null;
-  let modalState = { q: '', clerk: '', page: 1, sort: { key: 'amount', dir: -1 } };
+  let modalState = { q: '', clerk: '', page: 1, sort: { key: 'amount', dir: -1 }, period: '' };
   let modalData = {
     accounts: [], key: 'unpaid', field: 'balance', title: 'Still unpaid accounts',
     amountLabel: 'Unpaid balance', sub: '', scope: '', periodLabel: '', from: '', to: '', total: 0
@@ -426,6 +430,11 @@
           '<button type="button" class="dues-modal-x" data-close aria-label="Close">&times;</button>' +
         '</div>' +
         '<div class="dues-modal-tools">' +
+          '<div class="dues-seg" data-el="mPeriod" hidden>' +
+            '<button type="button" data-mp="week">This week</button>' +
+            '<button type="button" data-mp="month">This month</button>' +
+            '<button type="button" data-mp="year">This year</button>' +
+          '</div>' +
           '<input type="search" data-el="mSearch" placeholder="Search client, account no., Excel code, property or clerk">' +
           '<select data-el="mClerk" aria-label="Filter by clerk"><option value="">All clerks</option></select>' +
           '<span data-el="mCount"></span>' +
@@ -467,6 +476,20 @@
       modalState.page = 1;
       renderModal();
     });
+    const periodSeg = m.querySelector('[data-el="mPeriod"]');
+    if (periodSeg) {
+      periodSeg.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-mp]');
+        if (!b) return;
+        const p = b.dataset.mp;
+        modalState.period = modalState.period === p ? '' : p;
+        periodSeg.querySelectorAll('button[data-mp]').forEach(x => {
+          x.classList.toggle('on', x.dataset.mp === modalState.period);
+        });
+        modalState.page = 1;
+        renderModal();
+      });
+    }
     m.querySelector('[data-el="mExport"]').addEventListener('click', exportModal);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && m.classList.contains('open')) closeModal();
@@ -479,6 +502,28 @@
     if (!modalEl) return;
     modalEl.classList.remove('open');
     document.body.style.overflow = '';
+  }
+
+  // Date range for the modal's This week / This month / This year filter.
+  // Week = Monday–Sunday; month = calendar month; year = Jan 1–Dec 31.
+  function modalPeriodRange(period) {
+    const now = new Date();
+    const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    if (period === 'week') {
+      const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+      const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+      return { from: ymd(mon), to: ymd(sun) };
+    }
+    if (period === 'month') {
+      return {
+        from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)),
+        to: ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0))
+      };
+    }
+    if (period === 'year') {
+      return { from: now.getFullYear() + '-01-01', to: now.getFullYear() + '-12-31' };
+    }
+    return null;
   }
 
   function openCardModal(key, d) {
@@ -512,10 +557,18 @@
     modalState.clerk = '';
     modalState.page = 1;
     modalState.sort = { key: 'amount', dir: -1 };
+    modalState.period = '';
     m.querySelector('[data-el="mTitle"]').textContent = def.title;
     m.querySelector('[data-el="mAmountHead"]').textContent = def.amountLabel;
     const search = m.querySelector('[data-el="mSearch"]');
     if (search) search.value = '';
+    // Week/month/year filter: only on Actual due, Arrears, Total due,
+    // Still unpaid and Needs monthly — not on Projected Annual Collections or Collected.
+    const periodSeg = m.querySelector('[data-el="mPeriod"]');
+    if (periodSeg) {
+      periodSeg.hidden = !MODAL_PERIOD_CARDS[key];
+      periodSeg.querySelectorAll('button[data-mp]').forEach(b => b.classList.remove('on'));
+    }
     // All clerks in the current scope, plus any clerk that appears in the
     // account list (workbook months may belong to a clerk with no dues row).
     const clerkMap = {};
@@ -543,6 +596,12 @@
     const field = modalData.field;
     let list = (modalData.accounts || []).filter(a => {
       if (clerk && (a.officerId || '—') !== clerk) return false;
+      if (modalState.period) {
+        // Filter by oldest unpaid due date; accounts with no date are hidden.
+        const range = modalPeriodRange(modalState.period);
+        const od = a.oldestDue ? String(a.oldestDue) : '';
+        if (!range || !od || od < range.from || od > range.to) return false;
+      }
       if (!q) return true;
       return [a.client, a.accountCode, a.legacyCode, a.property, a.clerk, a.phase]
         .some(v => String(v || '').toLowerCase().includes(q));
@@ -578,7 +637,7 @@
       const parts = [];
       if (Number(a.collected) > 0.009) parts.push('collected ' + php(a.collected));
       if (Number(a.balance) > 0.009) parts.push('unpaid ' + php(a.balance));
-      if (Number(a.expected) > 0.009) parts.push('expected ' + php(a.expected));
+      if (Number(a.expected) > 0.009) parts.push('projected ' + php(a.expected));
       if (Number(a.needsMonthly) > 0.009) parts.push('needs monthly ' + php(a.needsMonthly));
       return '<tr>' +
         '<td><strong>' + esc(a.client || '—') + '</strong>' +
@@ -616,12 +675,15 @@
     L.push(csvLine(['Period', modalData.periodLabel]));
     if (modalData.scope) L.push(csvLine(['Scope', modalData.scope]));
     L.push(csvLine(['Clerk', clerkName]));
+    if (modalState.period) {
+      L.push(csvLine(['Oldest due in', modalState.period === 'week' ? 'this week' : modalState.period === 'month' ? 'this month' : 'this year']));
+    }
     if (modalState.q) L.push(csvLine(['Search', modalState.q]));
     L.push(csvLine(['Generated', new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })]));
     L.push('');
     const header = ['No.', 'Client', 'Account no.', 'Excel code', 'Property', 'Phase', 'Clerk', 'Performance',
       'Due in period (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Unpaid balance (PHP)',
-      'Expected Excel (PHP)', 'Needs monthly (PHP)', 'Installments', 'Oldest due', 'Last payment'];
+      'Projected Annual Collections (PHP)', 'Needs monthly (PHP)', 'Installments', 'Oldest due', 'Last payment'];
     L.push(csvLine(header));
     list.forEach((a, i) => L.push(csvLine([
       i + 1, a.client || '', a.accountCode || '', a.legacyCode || '', a.property || '',
@@ -674,21 +736,6 @@ const state = {
       '<div class="dues-wrap">' +
         '<div class="dues-top">' +
           '<div class="dues-bar">' +
-            '<div class="dues-seg" data-el="seg">' +
-              '<button type="button" data-p="week" class="on">This week</button>' +
-              '<button type="button" data-p="month">Month</button>' +
-              '<button type="button" data-p="custom">Custom</button>' +
-            '</div>' +
-            '<span data-el="monthPick" class="dues-month" hidden>' +
-              '<button type="button" class="dues-btn" data-el="mPrev" title="Previous month">‹</button>' +
-              '<select data-el="mSel" aria-label="Month">' +
-                ['January','February','March','April','May','June','July','August','September','October','November','December']
-                  .map((m, i) => '<option value="' + String(i + 1).padStart(2, '0') + '">' + m + '</option>').join('') +
-              '</select>' +
-              '<select data-el="ySel" aria-label="Year"></select>' +
-              '<button type="button" class="dues-btn" data-el="mNext" title="Next month">›</button>' +
-            '</span>' +
-            '<span data-el="custom" hidden><input type="date" data-el="from" aria-label="From"> – <input type="date" data-el="to" aria-label="To"></span>' +
             '<span class="dues-range" data-el="range">…</span>' +
           '</div>' +
           '<div class="dues-bar">' +
@@ -707,7 +754,7 @@ const state = {
         '<div class="dues-kpis" data-el="kpis"></div>' +
         '<div class="dues-note" data-el="note" hidden></div>' +
         '<div class="dues-scope" data-el="scope" hidden></div>' +
-        (o.showClerks ? '<div><div class="dues-sec-head"><p class="dues-h">Collection performance per clerk</p><span data-el="clerksSub"></span></div><div class="dues-scroll"><table class="dues-table" style="min-width:1080px;"><thead><tr><th>Clerk</th><th class="num">Actual due</th><th class="num">Arrears</th><th class="num">Total due</th><th class="num">Collected</th><th>Collection rate</th><th class="num">Still unpaid</th><th class="num">Expected (Excel)</th><th class="num">Needs monthly</th></tr></thead><tbody data-el="clerks"></tbody></table></div></div>' : '') +
+        (o.showClerks ? '<div><div class="dues-sec-head"><p class="dues-h">Collection performance per clerk</p><span data-el="clerksSub"></span></div><div class="dues-scroll"><table class="dues-table" style="min-width:1080px;"><thead><tr><th>Clerk</th><th class="num">Actual due</th><th class="num">Arrears</th><th class="num">Total due</th><th class="num">Collected</th><th>Collection rate</th><th class="num">Still unpaid</th><th class="num">Projected Annual Collections</th><th class="num">Needs monthly</th></tr></thead><tbody data-el="clerks"></tbody></table></div></div>' : '') +
         '<div><div class="dues-sec-head"><p class="dues-h" data-el="listTitle">Clients due</p><span data-el="listSub"></span></div><div class="dues-scroll"><table class="dues-table"><thead><tr>' +
           '<th>Due date</th><th>Client</th><th>Property</th><th>Installment</th><th class="num">Amount due</th><th>Status</th><th>Payment performance</th>' +
           (o.showClerks ? '<th>Clerk</th>' : '') +
@@ -756,7 +803,7 @@ const state = {
   { k: '#f59e0b', label: 'Still unpaid', amount: php(t.stillUnpaid || 0),
     count: unpaidAccounts, countLabel: unpaidLabel,
     sub: unpaidSub, action: 'unpaid' },
-  { k: '#0ea5e9', label: 'Expected (Excel)', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • JAN–DEC projection', action: 'expected' },
+  { k: '#0ea5e9', label: 'Projected Annual Collections', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • JAN–DEC projection', action: 'expected' },
   { k: '#64748b', label: 'Needs monthly', amount: php(t.needsMonthlyBalance || 0), sub: (t.needsMonthlyCount || 0) + ' account(s) • no monthly yet, not in dues', action: 'floating' },
 ].map(c =>
   '<div class="dues-kpi" style="--k:' + c.k + ';"' + (c.action ? ' data-card="' + c.action + '" role="button" tabindex="0" aria-label="Show the accounts behind ' + esc(c.label) + '"' : '') + '>' +
@@ -917,11 +964,11 @@ const state = {
       L.push(csvLine(['Still unpaid (accounts with an unpaid balance)', t.stillUnpaidCount || 0, money(t.stillUnpaid || 0)]));
       L.push(csvLine(['Still unpaid (accounts owing in this view)', t.unpaidAccountCount || 0, '']));
       L.push(csvLine(['Collection rate', '', t.collectedRate == null ? '' : t.collectedRate + '%']));
-      L.push(csvLine(['Expected (Excel projection)', t.expectedCount || 0, money(t.expectedAmount || 0)]));
+      L.push(csvLine(['Projected Annual Collections', t.expectedCount || 0, money(t.expectedAmount || 0)]));
       L.push(csvLine(['Needs monthly (no monthly yet)', t.needsMonthlyCount || 0, money(t.needsMonthlyBalance || 0)]));
       if (o.showClerks && d.clerks.length) {
         L.push('');
-        L.push(csvLine(['PER CLERK', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Still unpaid (acct.)', 'Expected Excel (acct.)', 'Expected Excel (PHP)', 'Needs monthly (acct.)', 'Needs monthly (PHP)']));
+        L.push(csvLine(['PER CLERK', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Still unpaid (acct.)', 'Projected Annual Collections (acct.)', 'Projected Annual Collections (PHP)', 'Needs monthly (acct.)', 'Needs monthly (PHP)']));
         d.clerks.forEach(c => L.push(csvLine([c.name, money(c.actualDue || 0), money(c.arrears || 0), money(c.totalDue || 0), money(c.collected || 0),
           c.collectedRate == null ? '' : c.collectedRate + '%', money(c.stillUnpaid || 0), c.stillUnpaidCount || 0, c.expectedCount || 0, money(c.expectedAmount || 0),
           c.needsMonthlyCount || 0, money(c.needsMonthlyBalance || 0)])));
@@ -945,40 +992,6 @@ const state = {
       downloadCsv('dues' + who + '_' + d.period.from + '_to_' + d.period.to + (inc ? '_incl-overdue' : '') + '.csv', L);
     }
 
-    $('seg').addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-p]');
-      if (!b) return;
-      state.period = b.dataset.p;
-      $('seg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-      $('custom').hidden = state.period !== 'custom';
-      $('monthPick').hidden = state.period !== 'month';
-      refresh();
-    });
-    // Month + Year dropdowns. Year list: 10 years back to next year, widened
-    // if the user steps past it with ‹ ›.
-    const syncMonthPick = () => {
-      const [y, m] = state.month.split('-').map(Number);
-      const now = new Date().getFullYear();
-      const lo = Math.min(now - 10, y), hi = Math.max(now + 1, y);
-      let html = '';
-      for (let k = hi; k >= lo; k--) html += '<option value="' + k + '"' + (k === y ? ' selected' : '') + '>' + k + '</option>';
-      $('ySel').innerHTML = html;
-      $('mSel').value = String(m).padStart(2, '0');
-    };
-    const setMonth = (ym) => {
-      if (!/^\d{4}-\d{2}$/.test(ym || '')) return;
-      state.month = ym;
-      syncMonthPick();
-      refresh();
-    };
-    syncMonthPick();
-    const fromSelects = () => setMonth($('ySel').value + '-' + $('mSel').value);
-    $('mSel').addEventListener('change', fromSelects);
-    $('ySel').addEventListener('change', fromSelects);
-    $('mPrev').addEventListener('click', () => setMonth(shiftMonth(state.month, -1)));
-    $('mNext').addEventListener('click', () => setMonth(shiftMonth(state.month, 1)));
-    $('from').addEventListener('change', (e) => { state.from = e.target.value; refresh(); });
-    $('to').addEventListener('change', (e) => { state.to = e.target.value; refresh(); });
     $('overdue').addEventListener('change', (e) => {
       state.includeOverdue = e.target.checked;
       $('overdueLbl').classList.toggle('on', e.target.checked);
