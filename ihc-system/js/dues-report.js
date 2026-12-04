@@ -229,7 +229,7 @@
     collected: { title: 'Amount collected accounts', field: 'collected', amountLabel: 'Collected' },
     unpaid: { title: 'Still unpaid accounts', field: 'balance', amountLabel: 'Unpaid balance' },
     expected: { title: 'Projected Annual Collections accounts', field: 'expected', amountLabel: 'Projected Annual Collections' },
-    floating: { title: 'Needs-monthly accounts', field: 'needsMonthly', amountLabel: 'Needs-monthly balance' }
+    floating: { title: 'Floating accounts', field: 'needsMonthly', amountLabel: 'Floating balance' }
   };
   const accountAmount = (a, field) => {
     if (!a) return 0;
@@ -400,7 +400,7 @@
 
   // ---- Card details modal ---------------------------------------------
   // One modal for the whole page. Every KPI card (Actual due, Arrears,
-  // Total due, Collected, Still unpaid, Projected Annual Collections, Needs monthly) opens it with
+  // Total due, Collected, Still unpaid, Projected Annual Collections, Floating accounts) opens it with
   // the accounts behind that card's money for the CURRENT filters. The
   // clerk dropdown filters those accounts, and Export Excel downloads the
   // list as a real .xlsx (CSV fallback).
@@ -563,7 +563,7 @@
     const search = m.querySelector('[data-el="mSearch"]');
     if (search) search.value = '';
     // Week/month/year filter: only on Actual due, Arrears, Total due,
-    // Still unpaid and Needs monthly — not on Projected Annual Collections or Collected.
+    // Still unpaid and Floating accounts — not on Projected Annual Collections or Collected.
     const periodSeg = m.querySelector('[data-el="mPeriod"]');
     if (periodSeg) {
       periodSeg.hidden = !MODAL_PERIOD_CARDS[key];
@@ -638,7 +638,7 @@
       if (Number(a.collected) > 0.009) parts.push('collected ' + php(a.collected));
       if (Number(a.balance) > 0.009) parts.push('unpaid ' + php(a.balance));
       if (Number(a.expected) > 0.009) parts.push('projected ' + php(a.expected));
-      if (Number(a.needsMonthly) > 0.009) parts.push('needs monthly ' + php(a.needsMonthly));
+      if (Number(a.needsMonthly) > 0.009) parts.push('floating ' + php(a.needsMonthly));
       return '<tr>' +
         '<td><strong>' + esc(a.client || '—') + '</strong>' +
           '<span class="dues-sub">' + esc(a.performance || '—') + (a.phase ? ' • ' + esc(phaseLabel(a.phase)) : '') + '</span>' +
@@ -683,7 +683,7 @@
     L.push('');
     const header = ['No.', 'Client', 'Account no.', 'Excel code', 'Property', 'Phase', 'Clerk', 'Performance',
       'Due in period (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Unpaid balance (PHP)',
-      'Projected Annual Collections (PHP)', 'Needs monthly (PHP)', 'Installments', 'Oldest due', 'Last payment'];
+      'Projected Annual Collections (PHP)', 'Floating accounts (PHP)', 'Installments', 'Oldest due', 'Last payment'];
     L.push(csvLine(header));
     list.forEach((a, i) => L.push(csvLine([
       i + 1, a.client || '', a.accountCode || '', a.legacyCode || '', a.property || '',
@@ -762,7 +762,7 @@ const state = {
         '<div class="dues-kpis" data-el="kpis"></div>' +
         '<div class="dues-note" data-el="note" hidden></div>' +
         '<div class="dues-scope" data-el="scope" hidden></div>' +
-        (o.showClerks ? '<div><div class="dues-sec-head"><p class="dues-h">Collection performance per clerk</p><span data-el="clerksSub"></span></div><div class="dues-scroll"><table class="dues-table" style="min-width:1080px;"><thead><tr><th>Clerk</th><th class="num">Actual due</th><th class="num">Arrears</th><th class="num">Total due</th><th class="num">Collected</th><th>Collection rate</th><th class="num">Still unpaid</th><th class="num">Projected Annual Collections</th><th class="num">Needs monthly</th></tr></thead><tbody data-el="clerks"></tbody></table></div></div>' : '') +
+        (o.showClerks ? '<div><div class="dues-sec-head"><p class="dues-h">Collection performance per clerk</p><span data-el="clerksSub"></span></div><div class="dues-scroll"><table class="dues-table" style="min-width:1080px;"><thead><tr><th>Clerk</th><th class="num">Actual due</th><th class="num">Arrears</th><th class="num">Total due</th><th class="num">Collected</th><th>Collection rate</th><th class="num">Still unpaid</th><th class="num">Projected Annual Collections</th><th class="num">Floating accounts</th></tr></thead><tbody data-el="clerks"></tbody></table></div></div>' : '') +
         '<div><div class="dues-sec-head"><p class="dues-h" data-el="listTitle">Clients due</p><span data-el="listSub"></span></div><div class="dues-scroll"><table class="dues-table"><thead><tr>' +
           '<th>Due date</th><th>Client</th><th>Property</th><th>Installment</th><th class="num">Amount due</th><th>Status</th><th>Payment performance</th>' +
           (o.showClerks ? '<th>Clerk</th>' : '') +
@@ -812,7 +812,7 @@ const state = {
     count: unpaidAccounts, countLabel: unpaidLabel,
     sub: unpaidSub, action: 'unpaid' },
   { k: '#0ea5e9', label: 'Projected Annual Collections', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • JAN–DEC projection', action: 'expected' },
-  { k: '#64748b', label: 'Needs monthly', amount: php(t.needsMonthlyBalance || 0), sub: (t.needsMonthlyCount || 0) + ' account(s) • no monthly yet, not in dues', action: 'floating' },
+  { k: '#64748b', label: 'Floating accounts', amount: php(t.needsMonthlyBalance || 0), sub: (t.needsMonthlyCount || 0) + ' account(s) • no monthly yet, not in dues', action: 'floating' },
 ].map(c =>
   '<div class="dues-kpi" style="--k:' + c.k + ';"' + (c.action ? ' data-card="' + c.action + '" role="button" tabindex="0" aria-label="Show the accounts behind ' + esc(c.label) + '"' : '') + '>' +
     '<small>' + esc(c.label) + (c.tag ? '<em>' + esc(c.tag) + '</em>' : '') + '</small>' +
@@ -973,10 +973,10 @@ const state = {
       L.push(csvLine(['Still unpaid (accounts owing in this view)', t.unpaidAccountCount || 0, '']));
       L.push(csvLine(['Collection rate', '', t.collectedRate == null ? '' : t.collectedRate + '%']));
       L.push(csvLine(['Projected Annual Collections', t.expectedCount || 0, money(t.expectedAmount || 0)]));
-      L.push(csvLine(['Needs monthly (no monthly yet)', t.needsMonthlyCount || 0, money(t.needsMonthlyBalance || 0)]));
+      L.push(csvLine(['Floating accounts (no monthly yet)', t.needsMonthlyCount || 0, money(t.needsMonthlyBalance || 0)]));
       if (o.showClerks && d.clerks.length) {
         L.push('');
-        L.push(csvLine(['PER CLERK', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Still unpaid (acct.)', 'Projected Annual Collections (acct.)', 'Projected Annual Collections (PHP)', 'Needs monthly (acct.)', 'Needs monthly (PHP)']));
+        L.push(csvLine(['PER CLERK', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Still unpaid (acct.)', 'Projected Annual Collections (acct.)', 'Projected Annual Collections (PHP)', 'Floating accounts (acct.)', 'Floating accounts (PHP)']));
         d.clerks.forEach(c => L.push(csvLine([c.name, money(c.actualDue || 0), money(c.arrears || 0), money(c.totalDue || 0), money(c.collected || 0),
           c.collectedRate == null ? '' : c.collectedRate + '%', money(c.stillUnpaid || 0), c.stillUnpaidCount || 0, c.expectedCount || 0, money(c.expectedAmount || 0),
           c.needsMonthlyCount || 0, money(c.needsMonthlyBalance || 0)])));
