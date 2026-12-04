@@ -190,3 +190,42 @@ function ihc_unverified_import_contract_ids(PDO $pdo): array {
         return []; // tables/columns not created yet → nothing is pending
     }
 }
+
+/**
+ * Account classification from the Excel REMARKS column (php/api_account_status.php,
+ * migration 017). contracts.account_class:
+ *   ONGOING   → Floating Accounts
+ *   FINISHED  → Finished Accounts
+ *   CANCELLED → Cancelled Accounts
+ *   REVIEW    → remarks blank / not one of the three words (manual review)
+ *   NULL      → never classified yet (also shown under manual review)
+ * Only the clerk's upload (or a manual review decision) sets it — never
+ * payment completion. Balances and payment history are not touched.
+ */
+function ihc_ensure_account_class(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $cols = [];
+    foreach ($pdo->query('SHOW COLUMNS FROM contracts') as $c) $cols[$c['Field']] = true;
+    $add = [
+        'account_class'         => 'VARCHAR(12) NULL',
+        'account_class_remarks' => 'VARCHAR(255) NULL',
+        'account_class_source'  => 'VARCHAR(20) NULL',
+        'account_class_at'      => 'DATETIME NULL',
+        'account_class_by'      => 'VARCHAR(100) NULL',
+    ];
+    foreach ($add as $name => $def) {
+        if (!isset($cols[$name])) $pdo->exec('ALTER TABLE contracts ADD COLUMN `' . $name . '` ' . $def);
+    }
+    if (!isset($cols['account_class'])) {
+        try { $pdo->exec('ALTER TABLE contracts ADD KEY idx_contracts_account_class (officer_id, account_class)'); } catch (Throwable $e) { /* index is optional */ }
+    }
+    $done = true;
+}
+
+/** REMARKS cell → ONGOING | FINISHED | CANCELLED, or null when blank/unrecognized. Exact word only. */
+function ihc_class_from_remarks(string $remarks): ?string {
+    $u = strtoupper(trim(preg_replace('/\s+/', ' ', $remarks)));
+    $u = rtrim($u, " .!");
+    return in_array($u, ['ONGOING', 'FINISHED', 'CANCELLED'], true) ? $u : null;
+}
