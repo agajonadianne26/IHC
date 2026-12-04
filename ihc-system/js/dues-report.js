@@ -705,6 +705,12 @@
   function mount(root, opts) {
     injectCss();
     const o = Object.assign({ apiBase: '', officerId: '', showClerks: false }, opts || {});
+    const yearOptions = () => {
+      const y = new Date().getFullYear();
+      let html = '';
+      for (let n = y - 2; n <= y + 1; n++) html += '<option value="' + n + '"' + (n === y ? ' selected' : '') + '>' + n + '</option>';
+      return html;
+    };
     const thisMonth = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); };
     const monthRange = (ym) => {
       const [y, m] = ym.split('-').map(Number);
@@ -742,6 +748,8 @@ const state = {
             '<span class="dues-updated" data-el="updated"></span>' +
             '<button type="button" class="dues-btn" data-el="refresh">↻ Refresh</button>' +
             '<button type="button" class="dues-btn primary" data-el="csv">⭳ Export Excel</button>' +
+            '<select data-el="projYear" aria-label="Projection year">' + yearOptions() + '</select>' +
+            '<button type="button" class="dues-btn primary" data-el="projExcel" title="Download the yearly projection compilation">⭳ Projection Excel</button>' +
           '</div>' +
         '</div>' +
         '<div class="dues-bar">' +
@@ -1026,6 +1034,18 @@ const state = {
       openCard(card);
     });
     $('csv').addEventListener('click', exportCsv);
+    $('projExcel').addEventListener('click', () => {
+      const year = $('projYear').value || String(new Date().getFullYear());
+      const qs = new URLSearchParams({ year: year });
+      if (o.officerId) qs.set('officerId', o.officerId);
+      const base = String(o.apiBase || '').replace(/\/$/, '');
+      const a = document.createElement('a');
+      a.href = base + '/php/projection-compilation.php?' + qs.toString();
+      a.download = 'projection-' + year + '.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
     $('pager').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-go]');
       if (!b || b.disabled) return;

@@ -82,6 +82,19 @@ function ihc_projection_from_raw(array $raw, int $year): array {
             }
         }
     }
+    // Monthly workbooks label the cutoff projection "<MONTH> PROJECTION"
+    // (e.g. "NOV PROJECTION"), not a bare month name. Compile those too.
+    foreach ($raw as $key => $value) {
+        $k = strtoupper(trim(preg_replace('/\s+/', ' ', (string)$key)));
+        if (!preg_match('/^([A-Z]+)(?:\s*\(2\))?\s+PROJECTION$/', $k, $m)) continue;
+        $idx = array_search(substr($m[1], 0, 3), $months, true);
+        if ($idx === false) continue;
+        if (!(is_int($value) || is_float($value) || (is_string($value) && preg_match('/^-?\d+(\.\d+)?$/', trim($value))))) continue;
+        $n = (float)$value;
+        if (abs($n) > 0.0001) {
+            $out[sprintf('%04d-%02d', $year + (strpos($k, '(2)') !== false ? 1 : 0), $idx + 1)] = $n;
+        }
+    }
     return $out;
 }
 

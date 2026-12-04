@@ -285,6 +285,11 @@
     .imp-drop strong { font-size: 13px; }
     .imp-drop small { font-size: 11px; color: var(--text-muted); }
     .imp-drop input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .imp-template-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .imp-template-row label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--text-secondary); }
+    .imp-template-select { height: 28px; border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; font-family: inherit; font-size: 11.5px; background: var(--bg-input); color: var(--text-primary); }
+    .imp-template { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--accent-blue); text-decoration: none; }
+    .imp-template:hover { text-decoration: underline; }
     .imp-fix { margin-top: 8px; padding: 8px; border: 1px dashed #fcd34d; border-radius: 8px; background: #fffbeb; min-width: 300px; }
     .imp-fix-tip { font-size: 11px; color: #92400e; line-height: 1.45; margin-bottom: 6px; }
     .imp-fix-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; }
@@ -2952,13 +2957,50 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
                 <small>.xlsx or .csv — the collection officer workbook</small>
                 <input type="file" id="impFile" accept=".xlsx,.xls,.csv">
               </label>
+              <div class="imp-template-row">
+                <label for="impTemplateMonth">Cutoff month
+                  <select class="imp-template-select" id="impTemplateMonth"></select>
+                </label>
+                <label for="impTemplateYear">Year
+                  <select class="imp-template-select" id="impTemplateYear"></select>
+                </label>
+                <a class="imp-template" id="impTemplateLink" href="../php/download-template.php"><i data-lucide="download" style="width:14px;height:14px;"></i> Download template</a>
+              </div>
+              <script>
+                (function () {
+                  const monthSel = document.getElementById('impTemplateMonth');
+                  const yearSel = document.getElementById('impTemplateYear');
+                  const link = document.getElementById('impTemplateLink');
+                  const names = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+                  const now = new Date();
+                  names.forEach(function (name, i) {
+                    const o = document.createElement('option');
+                    o.value = String(i + 1); o.textContent = name;
+                    if (i + 1 === now.getMonth() + 1) o.selected = true;
+                    monthSel.appendChild(o);
+                  });
+                  for (let y = now.getFullYear() - 2; y <= now.getFullYear() + 1; y++) {
+                    const o = document.createElement('option');
+                    o.value = String(y); o.textContent = String(y);
+                    if (y === now.getFullYear()) o.selected = true;
+                    yearSel.appendChild(o);
+                  }
+                  function sync() {
+                    const year = encodeURIComponent(yearSel.value);
+                    link.href = '../php/download-template.php?month=' + encodeURIComponent(monthSel.value) + '&year=' + year;
+                  }
+                  monthSel.addEventListener('change', sync);
+                  yearSel.addEventListener('change', sync);
+                  sync();
+                })();
+              </script>
               <details class="imp-help">
                 <summary>How the import works</summary>
               <ul class="imp-rules">
                 <li>Each account is imported as an <strong>opening balance</strong> as of the workbook's latest <em>AR Balance as of &hellip;</em> month, with its monthly amount and any arrears as overdue months.</li>
                 <li>Collections already recorded for that month are added as payments (OR shows <em>FOR OR</em> when not yet issued).</li>
                 <li>Only rows whose <em>Collection Officer</em> is your officer code are accepted. Rows already in the system are skipped.</li>
-                <li>Email and cellphone are optional here. Accounts without them get no reminders until you complete them below.</li>
+                <li>Email and cellphone come from the workbook's <em>Buyer's Email</em> / <em>Buyer's Cellphone</em> columns — check and correct them here before importing. Accounts without them get no reminders until you complete them below.</li>
                 <li>Every import becomes a batch <strong>For Verification</strong> (Step 3): edit or undo it there, then Confirm when it is correct.</li>
               </ul>
               </details>
@@ -6689,7 +6731,11 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     const impIsUpdate = (r) => !!(r.update && !r.update.unchanged);
 
     function impRowState(r) {
-      if (!impState.rows[r.n]) impState.rows[r.n] = { include: r.level !== 'error' && !impUnchanged(r), email: '', phone: '', balance: '', monthly: '', firstDue: '' };
+      if (!impState.rows[r.n]) impState.rows[r.n] = {
+        include: r.level !== 'error' && !impUnchanged(r),
+        email: r.email || '', phone: r.phone || '', // workbook values; clerk can correct them
+        balance: '', monthly: '', firstDue: ''
+      };
       return impState.rows[r.n];
     }
 
@@ -6700,7 +6746,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         const st = impRowState(r);
         out[r.n] = {
           include: r.level !== 'error' && st.include,
-          email: st.email.trim(), phone: st.phone.trim(),
+          email: st.email, phone: st.phone.trim(),
           balance: st.balance, monthly: st.monthly, firstDue: st.firstDue
         };
       });
@@ -6886,12 +6932,6 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       const d = impState.data;
       if (!d || impState.busy) return;
       const overrides = impOverrides();
-      let bad = 0;
-      d.rows.forEach(r => {
-        const st = impRowState(r);
-        if (overrides[r.n].include && (!impEmailOk(st.email.trim()) || !impPhoneOk(st.phone))) bad++;
-      });
-      if (bad) { showToast(bad + ' selected row(s) have an invalid email or cellphone. Fix or clear them first.', 'info'); return; }
       const picked = d.rows.filter(r => overrides[r.n].include && !impUnchanged(r));
       const count = picked.length;
       if (!count) return;
@@ -7307,10 +7347,8 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
           impFixEstimate(e.target.closest('.imp-fix'));
         } else if (e.target.classList.contains('imp-email')) {
           st.email = e.target.value;
-          e.target.classList.toggle('invalid', !impEmailOk(st.email.trim()));
         } else if (e.target.classList.contains('imp-phone')) {
           st.phone = e.target.value;
-          e.target.classList.toggle('invalid', !impPhoneOk(st.phone));
         }
       });
 

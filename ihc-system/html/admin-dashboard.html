@@ -146,6 +146,9 @@
     .report-card h3 { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
     .report-card p { font-size: 11px; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5; }
     .report-card .btn-primary { height: 30px; font-size: 11px; margin-top: auto; align-self: flex-start; }
+    .report-card .report-proj-row { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+    .report-card .report-proj-row .btn-primary { margin-top: 0; }
+    .report-card .report-proj-select { height: 30px; border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; font-family: inherit; font-size: 11px; background: var(--bg-input); color: var(--text-primary); }
     .report-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
     .report-period-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
     @media (max-width: 720px) {
@@ -2268,6 +2271,15 @@
               <h3>Due &amp; Overdue Register</h3>
               <p>Accounts due in the selected period and all overdue accounts.</p>
               <button class="btn-primary" data-report="dueoverdue">Export Excel</button>
+            </div>
+            <div class="report-card">
+              <div class="rp-icon blue"><i data-lucide="table" style="width:20px;height:20px;"></i></div>
+              <h3>Yearly Projection Compilation</h3>
+              <p>Imported accounts' JAN&ndash;DEC expected amounts for a chosen year, in the yearly Excel template format.</p>
+              <div class="report-proj-row">
+                <select class="report-proj-select" id="reportProjectionYear" aria-label="Projection year"></select>
+                <button class="btn-primary" data-report="projection">Export Excel</button>
+              </div>
             </div>
           </div>
 

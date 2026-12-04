@@ -40,6 +40,38 @@
   .crep-pager { display:flex; justify-content:space-between; align-items:center; padding:10px 4px 0; font-size:12px; color:#64748b; flex-wrap:wrap; gap:8px; }
   .crep-pager button { min-width:32px; height:30px; padding:0 10px; border:1px solid #e2e8f0; border-radius:6px; background:#fff; font:inherit; font-size:12px; font-weight:600; cursor:pointer; margin-left:4px; }
   .crep-pager button:disabled { opacity:.4; cursor:not-allowed; }
+  /* ---- Dark mode ----
+     These components hard-code light surfaces. Without their own rules the
+     page's dark-theme light text sits on white cards (unreadable) and the
+     active tab's navy text disappears into the dark header. Use the host
+     dashboard's theme tokens, with the same light fallbacks as dues-report.js. */
+  html[data-theme="dark"] .crep-tabs { border-bottom-color:var(--border,#2d3858); }
+  html[data-theme="dark"] .crep-tabs button { color:var(--text-secondary,#aab3c8); }
+  html[data-theme="dark"] .crep-tabs button.on { color:var(--text-primary,#f5f0e1); border-bottom-color:var(--accent-blue,#d4af37); }
+  html[data-theme="dark"] .crep-card {
+    background:var(--bg-card,#18213b);
+    border-color:var(--border,#2d3858);
+    color:var(--text-primary,#f5f0e1);
+  }
+  html[data-theme="dark"] .crep-card h4 { color:var(--text-primary,#f5f0e1); }
+  html[data-theme="dark"] .crep-bar:hover,
+  html[data-theme="dark"] .crep-bar.on { background:rgba(148,163,184,.12); }
+  html[data-theme="dark"] .crep-bar .track { background:var(--border-light,#232d4a); }
+  html[data-theme="dark"] .crep-bar .num { color:var(--text-primary,#f5f0e1); }
+  html[data-theme="dark"] .crep-bar .num small,
+  html[data-theme="dark"] .crep-y-axis,
+  html[data-theme="dark"] .crep-month,
+  html[data-theme="dark"] .crep-legend,
+  html[data-theme="dark"] .crep-pager { color:var(--text-secondary,#aab3c8); }
+  html[data-theme="dark"] .crep-pager button {
+    background:var(--bg-input,#111a31);
+    color:var(--text-primary,#f5f0e1);
+    border-color:var(--border,#2d3858);
+  }
+  html[data-theme="dark"] .crep-pager button:not(:disabled):hover {
+    background:var(--bg-card,#18213b);
+    border-color:var(--accent-blue,#d4af37);
+  }
   `;
   const COLORS = { current: '#10b981', '1-30': '#f59e0b', '31-60': '#fb923c', '61-90': '#f97316', '91-120': '#ef4444', '120+': '#b91c1c', settled: '#94a3b8' };
   const PER_PAGE = 25;

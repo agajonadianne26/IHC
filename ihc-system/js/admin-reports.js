@@ -7,9 +7,12 @@
  *   - Cash Flow Forecast (weekly or monthly)
  *   - Aging of Accounts
  *   - Due & Overdue Register
+ *   - Yearly Projection Compilation (server-generated from imported accounts'
+ *     legacy_projection, replicated yearly_template.xlsx layout)
  *
  * Each card downloads a real .xlsx (CSV fallback when SheetJS is unavailable)
- * and "Export All" puts the four sheets into one workbook.
+ * and "Export All" puts the four live-data sheets into one workbook. The
+ * projection card downloads php/projection-compilation.php directly.
  */
 (function () {
   'use strict';
@@ -447,8 +450,22 @@
     saveCsvFallback(base, sheets);
   }
 
+  function downloadProjection() {
+    const sel = document.getElementById('reportProjectionYear');
+    const year = sel && sel.value ? sel.value : String(new Date().getFullYear());
+    const base = String(opts.apiBase || '').replace(/\/$/, '');
+    const a = document.createElement('a');
+    a.href = base + '/php/projection-compilation.php?year=' + encodeURIComponent(year);
+    a.download = 'projection-' + year + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    notify('Yearly projection compilation exported as Excel.', 'success');
+  }
+
   async function exportOne(type, btn) {
     if (busy) return;
+    if (type === 'projection') { downloadProjection(); return; }
     busy = true;
     setBusy(btn, true);
     try {
@@ -507,6 +524,17 @@
     state.period = 'month';
     syncPeriodButtons();
     bind();
+    const yearSel = document.getElementById('reportProjectionYear');
+    if (yearSel && !yearSel.options.length) {
+      const y = new Date().getFullYear();
+      for (let n = y - 2; n <= y + 1; n++) {
+        const o = document.createElement('option');
+        o.value = String(n);
+        o.textContent = String(n);
+        if (n === y) o.selected = true;
+        yearSel.appendChild(o);
+      }
+    }
   }
 
   window.IHCAdminReports = { mount };
