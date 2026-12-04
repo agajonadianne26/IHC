@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/logout-confirm.js" defer></script>
   <script>
     (function () {
       try {
@@ -7507,14 +7508,10 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
        LOGOUT
     ========================================== */
     document.getElementById('logoutBtn').addEventListener('click', async () => {
-      const ok = await ihcConfirm('Sign Out?', {
-        title: 'Sign Out',
-        okText: 'Sign Out',
-        danger: true
-      });
-      if (!ok) return;
-      localStorage.removeItem('IHC_USER');
-      window.location.href = '../log in.html';
+      if (await window.confirmLogout()) {
+        localStorage.removeItem('IHC_USER');
+        window.location.href = '../log in.html';
+      }
     });
 
     /* ==========================================
