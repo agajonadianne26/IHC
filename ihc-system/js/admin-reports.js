@@ -210,11 +210,11 @@
     L.push(line(['Unpaid installments', rows.length, money(rowTotal(rows, 'amountDue'))]));
     L.push(line(['Carried from earlier', t.carriedCount || 0, money(t.carriedAmount)]));
     L.push(line(['Expected (Excel projection)', t.expectedCount || 0, money(t.expectedAmount)]));
-    L.push(line(['Floating account (no monthly yet)', t.needsMonthlyCount || 0, money(t.needsMonthlyBalance)]));
+    L.push(line(['Needs monthly (no monthly yet)', t.needsMonthlyCount || 0, money(t.needsMonthlyBalance)]));
     L.push('');
 
     L.push(line(['PER CLERK']));
-    L.push(line(['Clerk', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Expected Excel (PHP)', 'Floating account (PHP)']));
+    L.push(line(['Clerk', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Expected Excel (PHP)', 'Needs monthly (PHP)']));
     if ((dues.clerks || []).length) {
       dues.clerks.forEach(c => L.push(line([
         c.name || 'Unassigned', money(c.actualDue), money(c.arrears), money(c.totalDue),

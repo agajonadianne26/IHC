@@ -373,7 +373,16 @@
     .sidebar-nav {
       flex: 1;
       padding: 0 12px;
+      /* The menu can be taller than the screen: scroll it, keep brand + footer fixed. */
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148,163,184,0.35) transparent;
     }
+    .sidebar-nav::-webkit-scrollbar { width: 6px; }
+    .sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+    .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.35); border-radius: 6px; }
 
     .sidebar-section-label {
       font-size: 9px;
@@ -2115,6 +2124,18 @@
     }
     html[data-theme="dark"] input::placeholder,
     html[data-theme="dark"] textarea::placeholder { color: var(--text-muted); }
+    /* The `background` shorthand above resets repeat/position/size, which
+       turned the search magnifier into a row of big repeated icons. Put the
+       single small icon back on every search box. */
+    html[data-theme="dark"] input[type="search"],
+    html[data-theme="dark"] input[placeholder^="Search"] {
+      background-repeat: no-repeat !important;
+      background-position: 10px center !important;
+      background-size: 14px 14px !important;
+    }
+    /* These boxes draw their own <i>/<svg> magnifier — no background one. */
+    html[data-theme="dark"] .table-search input,
+    html[data-theme="dark"] .imp-search input { background-image: none !important; }
     html[data-theme="dark"] .inv-form-group input[readonly] { background: #0a1222 !important; }
     html[data-theme="dark"] #tempPwValue { background: #0a1222 !important; border-color: #475569 !important; }
     html[data-theme="dark"] .btn-secondary { background: #1a2438 !important; color: var(--text-primary) !important; }
@@ -2509,6 +2530,28 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
             <span>New Contract</span>
           </a>
         </div>
+
+        <div class="sidebar-section-label" style="margin-top:10px;">Accounts</div>
+        <a class="sidebar-link" href="#" data-page="acct-floating">
+          <i data-lucide="layers"></i>
+          <span>Floating Accounts</span>
+        </a>
+        <a class="sidebar-link" href="#" data-page="acct-finished">
+          <i data-lucide="circle-check-big"></i>
+          <span>Finished Accounts</span>
+        </a>
+        <a class="sidebar-link" href="#" data-page="acct-cancelled">
+          <i data-lucide="circle-x"></i>
+          <span>Cancelled Accounts</span>
+        </a>
+        <a class="sidebar-link" href="#" data-page="acct-review">
+          <i data-lucide="flag"></i>
+          <span>For Review</span>
+        </a>
+        <a class="sidebar-link" href="#" data-page="acct-upload">
+          <i data-lucide="file-check-2"></i>
+          <span>Update Account Status</span>
+        </a>
 
         <div class="sidebar-section-label" style="margin-top:10px;">Reports</div>
         <a class="sidebar-link" href="#" data-page="reports">
@@ -3415,6 +3458,16 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         </section>
 
         <!-- VIEW: SETTINGS -->
+        <!-- ============================
+             VIEWS: ACCOUNT STATUS (REMARKS column → Floating / Finished / Cancelled)
+             js/account-status.js + php/api_account_status.php
+        ============================= -->
+        <section class="view" data-view="acct-floating"><div class="table-section" style="padding:18px 20px 22px;"><div id="acctFloating"></div></div></section>
+        <section class="view" data-view="acct-finished"><div class="table-section" style="padding:18px 20px 22px;"><div id="acctFinished"></div></div></section>
+        <section class="view" data-view="acct-cancelled"><div class="table-section" style="padding:18px 20px 22px;"><div id="acctCancelled"></div></div></section>
+        <section class="view" data-view="acct-review"><div class="table-section" style="padding:18px 20px 22px;"><div id="acctReview"></div></div></section>
+        <section class="view" data-view="acct-upload"><div id="acctUpload"></div></section>
+
         <section class="view" data-view="settings">
           <div class="subhead">
             <div>
@@ -3658,8 +3711,9 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
   <script src="../js/portal-store.js"></script>
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
-  <script src="../js/dues-report.js?v=25"></script>
+  <script src="../js/dues-report.js?v=26"></script>
   <script src="../js/clerk-reports.js?v=15"></script>
+  <script src="../js/account-status.js?v=2"></script>
   <!-- SheetJS: reads the collection workbook in the browser for Import Accounts -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script>
@@ -5634,6 +5688,11 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       'new-contract': ['New Contract', 'Enroll a new buyer and create their payment schedule'],
       import:        ['Import Accounts', 'Bring existing accounts in from the collection officer workbook'],
       reports:       ['Reports', 'Dues & performance \u2022 Aging of accounts \u2022 Collections'],
+      'acct-floating':  ['Floating Accounts', 'Accounts marked ONGOING in the REMARKS column'],
+      'acct-finished':  ['Finished Accounts', 'Accounts marked FINISHED in the REMARKS column'],
+      'acct-cancelled': ['Cancelled Accounts', 'Accounts marked CANCELLED in the REMARKS column'],
+      'acct-review':    ['For Review', 'Blank or unrecognized REMARKS • set the status by hand'],
+      'acct-upload':    ['Update Account Status', 'Upload an Excel / CSV and sort accounts by their REMARKS'],
       settings:      ['Settings', 'Application preferences']
     };
     const pageStorageKey = 'IHC_CLERK_CURRENT_PAGE_' + (currentUser.officerId || currentUser.id || 'default');
@@ -5676,6 +5735,20 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       if (name === 'payments') switchPaymentsTab(localStorage.getItem(paymentsTabKey) || 'holding-fees');
       if (name === 'notifications') renderNotifLog();
       if (name === 'import') { loadImportIncomplete(); loadImportBatches(); }
+      // Account status pages: mount once, refresh on every visit.
+      const acctPages = { 'acct-floating': ['acctFloating', 'ONGOING'], 'acct-finished': ['acctFinished', 'FINISHED'], 'acct-cancelled': ['acctCancelled', 'CANCELLED'], 'acct-review': ['acctReview', 'REVIEW'] };
+      if (window.IHCAccountStatus && acctPages[name]) {
+        const [elId, status] = acctPages[name];
+        const host = document.getElementById(elId);
+        if (host) {
+          if (!host._as) host._as = window.IHCAccountStatus.mountList(host, { apiBase: API_BASE, officerId: String(currentUser.officerId || ''), status });
+          else host._as.refresh();
+        }
+      }
+      if (name === 'acct-upload' && window.IHCAccountStatus) {
+        const host = document.getElementById('acctUpload');
+        if (host && !host._as) { host._as = true; window.IHCAccountStatus.mountUpload(host, { apiBase: API_BASE, officerId: String(currentUser.officerId || '') }); }
+      }
       if (name === 'reports' || name === 'dues') {
         // Mount once (locked to this clerk); refresh on every visit so paid dues drop off.
         const repEl = document.getElementById('clerkReports');
