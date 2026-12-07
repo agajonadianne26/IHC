@@ -51,9 +51,9 @@ try {
     $email = isset($data['email']) ? trim((string)$data['email']) : '';
     $password = isset($data['password']) ? (string)$data['password'] : '';
 
-    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    if ($email === '' ) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'A valid email address is required.']);
+        echo json_encode(['success' => false, 'message' => 'Email address is required.']);
         exit;
     }
     if ($password === '') {
@@ -99,6 +99,12 @@ try {
     }
 
     // --- 2) Client portal accounts (bcrypt, migration 003) --------------
+    if (!$staff && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'A valid email address is required.']);
+        exit;
+    }
+
     $client = null;
     $clientTableMissing = false;
     try {
