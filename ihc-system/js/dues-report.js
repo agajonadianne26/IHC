@@ -725,8 +725,9 @@
     let reqSeq = 0;
     
 const state = {
-    period: 'week',
+    period: o.officerId ? 'month' : 'week',
     month: thisMonth(),
+    selectedDate: '',
     from: '',
     to: '',
     includeOverdue: false,
@@ -753,7 +754,11 @@ const state = {
           '</div>' +
         '</div>' +
         '<div class="dues-bar">' +
-          (o.showClerks ? '<select data-el="officer" aria-label="Clerk"><option value="">All clerks</option></select>' : '') +
+  (o.officerId
+    ? '<input type="month" data-el="month" value="' + thisMonth() + '" aria-label="Filter by month" title="Select month">' +
+      '<input type="date" data-el="date" aria-label="Filter by date" title="Select exact date">'
+    : '') +
+  (o.showClerks ? '<select data-el="officer" aria-label="Clerk"><option value="">All clerks</option></select>' : '') +
           '<select data-el="phase" aria-label="Property phase"><option value="">All phases</option></select>' +
           '<select data-el="perf" aria-label="Payment performance"><option value="">All performance</option><option value="Good">Good payers</option><option value="Fair">Fair</option><option value="Poor">Poor</option><option value="New">New (no history)</option></select>' +
           '<label class="chk" data-el="overdueLbl"><input type="checkbox" data-el="overdue"> Include overdue from earlier</label>' +
@@ -917,13 +922,29 @@ const state = {
       btn.textContent = '↻ Refreshing…';
       $('range').textContent = 'Loading…';
       // "Month" uses the chosen month (past months included) as a date range.
-      const qs = new URLSearchParams({ action: 'dues', period: state.period === 'month' ? 'custom' : state.period, includeOverdue: state.includeOverdue ? '1' : '0', _: String(Date.now()) });
-      if (state.period === 'custom') { qs.set('from', state.from); qs.set('to', state.to); }
-      if (state.period === 'month') { const r = monthRange(state.month); qs.set('from', r.from); qs.set('to', r.to); }
-      if (state.officer) qs.set('officerId', state.officer);
-      if (state.phase) qs.set('phase', state.phase);
-      if (state.perf) qs.set('perf', state.perf);
-      if (state.q) qs.set('q', state.q);
+      const qs = new URLSearchParams({
+    action: 'dues',
+    period: state.period === 'month' ? 'custom' : state.period,
+    includeOverdue: state.includeOverdue ? '1' : '0',
+    _: String(Date.now())
+});
+
+if (state.selectedDate) {
+    qs.set('from', state.selectedDate);
+    qs.set('to', state.selectedDate);
+} else if (state.period === 'custom') {
+    qs.set('from', state.from);
+    qs.set('to', state.to);
+} else if (state.period === 'month') {
+    const r = monthRange(state.month);
+    qs.set('from', r.from);
+    qs.set('to', r.to);
+}
+
+if (state.officer) qs.set('officerId', state.officer);
+if (state.phase) qs.set('phase', state.phase);
+if (state.perf) qs.set('perf', state.perf);
+if (state.q) qs.set('q', state.q);
       try {
         const res = await fetch(o.apiBase + '/php/api_admin.php?' + qs.toString(), { cache: 'no-store' });
         const data = await res.json();
@@ -1000,11 +1021,47 @@ const state = {
       downloadCsv('dues' + who + '_' + d.period.from + '_to_' + d.period.to + (inc ? '_incl-overdue' : '') + '.csv', L);
     }
 
-    $('overdue').addEventListener('change', (e) => {
-      state.includeOverdue = e.target.checked;
-      $('overdueLbl').classList.toggle('on', e.target.checked);
-      refresh();
+   // Month filter — Clerk Report only
+if (o.officerId) {
+    $('month').addEventListener('change', (e) => {
+        if (!e.target.value) return;
+
+        state.month = e.target.value;
+        state.selectedDate = '';
+        state.from = '';
+        state.to = '';
+        state.period = 'month';
+
+        $('date').value = '';
+        state.page = 1;
+        refresh();
     });
+
+    // Exact date filter — Clerk Report only
+    $('date').addEventListener('change', (e) => {
+        state.selectedDate = e.target.value;
+
+        if (state.selectedDate) {
+            state.period = 'custom';
+            state.from = state.selectedDate;
+            state.to = state.selectedDate;
+        } else {
+            state.period = 'month';
+            state.from = '';
+            state.to = '';
+        }
+
+        state.page = 1;
+        refresh();
+    });
+}
+
+// Include overdue filter
+$('overdue').addEventListener('change', (e) => {
+    state.includeOverdue = e.target.checked;
+    $('overdueLbl').classList.toggle('on', e.target.checked);
+    refresh();
+});
     $('perf').addEventListener('change', (e) => { state.perf = e.target.value; state.page = 1; refresh(); });
     $('phase').addEventListener('change', (e) => { state.phase = e.target.value; state.page = 1; refresh(); });
     // The search runs on the server, so it is debounced to avoid a request per keystroke.
