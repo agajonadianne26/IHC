@@ -84,7 +84,7 @@ async function fetchHoldingExpiringRows(todayStr, channel) {
   }catch(e){ return []; }
 }
 
-// Safe to call from the server scheduler or from run-reminders.js.
+// Retained for compatibility; it is not registered with an automatic scheduler.
 async function runDailyReminders() {
   console.log('[CRON] Running daily payment reminder check...');
 
@@ -252,14 +252,8 @@ async function runHoldingFeeExpiration() {
   }
 }
 
-// Long-running service option. For a Windows scheduled task, run the job
-// once without creating a persistent cron timer.
+// Holding-fee cleanup can run in-process or once from Windows Task Scheduler.
 if (process.env.RUN_REMINDERS_ONCE !== 'true') {
-  cron.schedule('0 8 * * *', () => runDailyReminders().catch(() => {}), {
-    noOverlap: true,
-    timezone: process.env.REMINDER_TIMEZONE || 'Asia/Manila'
-  });
-  console.log('[CRON] Payment reminder scheduler initialized (runs daily at 8:00 AM)');
   cron.schedule('5 0 * * *', () => runHoldingFeeExpiration().catch(() => {}), {
     noOverlap: true,
     timezone: process.env.REMINDER_TIMEZONE || 'Asia/Manila'

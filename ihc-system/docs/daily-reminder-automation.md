@@ -1,11 +1,19 @@
 # Daily payment-reminder automation
 
-`backend/cronJobs.js` asks
-`php/api_soa.php?action=reminder_queue` for the canonical next uncovered
-schedule row. The PHP queue uses the same `ihc_schedule()` allocator as the
-Clerk, Admin, and Client dashboards, so an installment reminder uses the
-installment amount and due date rather than the contract's original
-`start_date`/`downpayment` fields. Each result is stored in
+Payment reminders are currently sent manually from the Admin/Clerk dashboard.
+The dashboard calls `POST /api/contracts/<id>/send-reminder`; actual email/SMS
+attempts are written to `notifications_logs`. Importing or creating a contract
+does not send a reminder.
+
+`backend/cronJobs.js` retains `runDailyReminders()` and its canonical SOA queue
+for compatibility, but this function is not scheduled automatically and
+`run-reminders.js` does not invoke it. Do not schedule it unless automatic
+reminders are intentionally re-enabled.
+
+The retained queue uses the same `ihc_schedule()` allocator as the Clerk,
+Admin, and Client dashboards, so an installment reminder uses the installment
+amount and due date rather than the contract's original
+`start_date`/`downpayment` fields. If re-enabled, each result is stored in
 `ihc.notifications_logs`; each contract receives only one successful
 `due_soon` email and one successful `due_soon` SMS per due date (so a
 downpayment notice cannot suppress a later installment), while overdue
@@ -22,11 +30,8 @@ to enable it — while they are blank the SMS channel is skipped and email
 continues alone. Dedup is per channel, so a failed email never suppresses
 the SMS (and the other way around).
 
-For a newly created contract whose first downpayment is exactly three days
-away, `backend/db.php` may still trigger the immediate first-payment reminder.
-All later scheduled reminders use the canonical next schedule row. Do not
-reintroduce a direct `start_date` / `downpayment` query for installment
-notices; doing so causes them to show the wrong payment.
+For a newly created contract, a clerk must now explicitly click the dashboard
+reminder action; contract creation does not send an immediate reminder.
 
 Set these values in `backend/.env` before running it:
 
@@ -49,37 +54,50 @@ SEMAPHORE_API_KEY=
 SEMAPHORE_SENDER_NAME=
 ```
 
-Apply the schema updates once, then install packages and test a single run from
-`backend/`:
+Apply the schema updates once, then install packages from `backend/`:
 
 ```powershell
 Get-Content .\migrations\002_reminder_automation_ihc.sql | C:\xampp\mysql\bin\mysql.exe -u root ihc
 Get-Content .\migrations\005_holding_reservation_fees_ihc.sql | C:\xampp\mysql\bin\mysql.exe -u root ihc
 Get-Content .\migrations\006_holding_fees_upgrade_legacy.sql | C:\xampp\mysql\bin\mysql.exe -u root ihc
 npm install
-npm run reminders:run
 ```
 
-Holding fee expiration is now part of the same scheduler (§5). `backend/cronJobs.js` runs `runHoldingFeeExpiration()` daily at 12:05 AM `Asia/Manila` (and lazily on every `GET` to `php/api_holding_reservation.php` / `php/api_admin.php` via `expireStaleHolds()`). Rows with `status IN ('PENDING','PAID') AND expiration_date < CURDATE()` become `EXPIRED`; with `business_rules.holding_fee.expire_makes_available=1` the `property_units` row flips `ON HOLD → AVAILABLE` (audited, never deleted). Holding expiring notices (`reminder_type='holding_expiring'`) are sent like payment reminders 2 days before expiry (email + SMS, per-channel dedup in `notifications_logs`).
+Holding fee expiration remains scheduled independently of notifications.
+`backend/cronJobs.js` runs `runHoldingFeeExpiration()` daily at 12:05 AM
+`Asia/Manila` (and lazily on every `GET` to
+`php/api_holding_reservation.php` / `php/api_admin.php` via
+`expireStaleHolds()`). Rows with `status IN ('PENDING','PAID') AND
+expiration_date < CURDATE()` become `EXPIRED`; with
+`business_rules.holding_fee.expire_makes_available=1` the `property_units`
+row flips `ON HOLD → AVAILABLE` (audited, never deleted). Automatic
+holding-expiring email/SMS notices are disabled.
 
-Admin holds dashboard (`php/api_admin.php?action=overview` → `holdingSummary`/`expiringHolds`) and clerk holding fees pane (`GET /php/api_holding_reservation.php?action=dashboard_summary`) both show `Active Holds` / `Expiring Holds (7d)` / `Reserved Units` / `Pending Payments` and the `Expiring Holds` list sorted nearest-first. Business rules (`holding_fee.default_days=30`, `expire_makes_available`, `convert_on_reservation`, `refundable`, `allow_direct_reservation`) are editable via `POST /php/api_holding_reservation.php` `action=business_rules_update` (admin UI).
+Admin holds dashboard (`php/api_admin.php?action=overview` →
+`holdingSummary`/`expiringHolds`) and clerk holding fees pane
+(`GET /php/api_holding_reservation.php?action=dashboard_summary`) both show
+`Active Holds` / `Expiring Holds (7d)` / `Reserved Units` / `Pending Payments`
+and the `Expiring Holds` list sorted nearest-first. Business rules
+(`holding_fee.default_days=30`, `expire_makes_available`,
+`convert_on_reservation`, `refundable`, `allow_direct_reservation`) are
+editable via `POST /php/api_holding_reservation.php`
+`action=business_rules_update` (admin UI).
 
-## Windows Task Scheduler (recommended for XAMPP on Windows)
+## Windows Task Scheduler (holding-fee expiration only)
 
-Create a task with a daily 8:00 AM trigger. Its action must be:
+Create a task with a daily 12:05 AM trigger. Its action must be:
 
 - **Program/script:** the full path to `node.exe` (find it with `(Get-Command node).Source`).
 - **Add arguments:** `run-reminders.js`
-- **Start in:** `C:\xampp\htdocs\ihc-system\backend`
+- **Start in:** `C:\xampp\htdocs\IHC\ihc-system\backend`
 
-Enable **Run whether user is logged on or not** (Windows will ask for the
-account password) and **Run task as soon as possible after a scheduled start
-is missed**. The task runs the check then exits. Do not also schedule
-`npm start` at 8:00 AM.
+The task runs the holding-fee expiration sweep then exits; it does not send
+payment or holding-expiration reminders.
 
 ## Alternative: keep the Node service running
 
 The Node service only handles HTTP requests by default. To make its built-in
-scheduler own the daily job instead, set `ENABLE_IN_PROCESS_CRON=true` in
-`backend/.env` and keep `npm start` running continuously through a service
-manager. Do not combine this setting with the Task Scheduler option.
+scheduler run the holding-fee expiration sweep, set
+`ENABLE_IN_PROCESS_CRON=true` in `backend/.env` and keep `npm start` running
+continuously through a service manager. Do not combine this setting with the
+Task Scheduler option.
