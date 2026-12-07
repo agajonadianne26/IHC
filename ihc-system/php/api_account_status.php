@@ -106,8 +106,25 @@ function as_analyze(PDO $pdo, array $officer, array $headers, array $rows): arra
     $code = strtoupper(trim((string)($officer['officer_code'] ?? '')));
 
     $col = [
-        'remarks' => $find(['REMARKS', 'REMARK']),
-        'code'    => $find(array_values(array_filter([$code !== '' ? $code . ' CODE' : null, 'AJ CODE', 'CODE', 'ACCOUNT CODE', 'LEGACY CODE', 'EXCEL CODE']))),
+        'remarks' => (function () use ($H, $rows) {
+            // Workbooks can have several "Remarks" columns (e.g. a notes column after Status
+            // and the status REMARKS column at the far right). Use the one holding the
+            // ONGOING / FINISHED / CANCELLED words; if none does, the right-most one.
+            $cands = [];
+            foreach ($H as $i => $h) if ($h === 'REMARKS' || $h === 'REMARK') $cands[] = $i;
+            if (!$cands) return null;
+            $best = end($cands); $bestScore = 0;
+            foreach ($cands as $i) {
+                $score = 0;
+                foreach ($rows as $r) {
+                    $cells = is_array($r['cells'] ?? null) ? $r['cells'] : [];
+                    if (ihc_class_from_remarks(as_str($cells[$i] ?? '')) !== null) $score++;
+                }
+                if ($score > $bestScore || ($score === $bestScore && $score > 0 && $i > $best)) { $best = $i; $bestScore = $score; }
+            }
+            return $best;
+        })(),
+        'code'  => $find(array_values(array_filter([$code !== '' ? $code . ' CODE' : null, 'AJ CODE', 'CODE', 'ACCOUNT CODE', 'LEGACY CODE', 'EXCEL CODE']))),
         'account' => $find(['ACCOUNT NO', 'ACCOUNT NO.', 'ACCOUNT NUMBER', 'CONTRACT ID', 'CONTRACT NO', 'CONTRACT NO.']),
         'name'    => (function () use ($H) {
             foreach ($H as $i => $h) if (strpos($h, 'BUYER') === 0 && strpos($h, 'NAME') !== false) return $i;
