@@ -811,7 +811,7 @@ const state = {
   { k: '#f59e0b', label: 'Still unpaid', amount: php(t.stillUnpaid || 0),
     count: unpaidAccounts, countLabel: unpaidLabel,
     sub: unpaidSub, action: 'unpaid' },
-  { k: '#0ea5e9', label: 'Projected Annual Collections', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • JAN–DEC projection', action: 'expected' },
+  { k: '#0ea5e9', label: 'Projected Annual Collections', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • annual projection', action: 'expected' },
   { k: '#64748b', label: 'Floating accounts', amount: php(t.needsMonthlyBalance || 0), sub: (t.needsMonthlyCount || 0) + ' account(s) • no monthly yet, not in dues', action: 'floating' },
 ].map(c =>
   '<div class="dues-kpi" style="--k:' + c.k + ';"' + (c.action ? ' data-card="' + c.action + '" role="button" tabindex="0" aria-label="Show the accounts behind ' + esc(c.label) + '"' : '') + '>' +

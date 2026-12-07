@@ -772,8 +772,12 @@ try {
             unset($acc);
 
             // Expected (Excel projection): the monthly amounts from the collection
-            // Excel's JAN..DEC columns, counted when that month's due day falls in
-            // the period. Covers needs-monthly accounts too.
+            // The "Projected Annual Collections" card is annual, NOT limited to
+            // the report period: sum every legacy_projection month in the
+            // period's year (JAN..DEC, and any "<MONTH> PROJECTION" columns the
+            // importer compiled) and count each account once. A period filter
+            // here would show ₱0 in any month without projections (e.g. a
+            // November-only workbook viewed in December).
             // On hold = imported without a monthly amount (no schedule yet).
             // Counted only when it still carries a floating balance: a
             // needs-monthly contract with no TCP (or already fully paid)
@@ -790,16 +794,18 @@ try {
             }
             $proj = json_decode((string)($c['legacy_projection'] ?? ''), true);
             if (is_array($proj) && $proj) {
-                $dueDay = (int)substr((string)($c['start_date'] ?? ''), 8, 2) ?: 1;
+                $projYear = substr($to, 0, 4);
+                $accountExpected = 0.0;
                 foreach ($proj as $ym => $amt) {
                     $amt = (float)$amt;
                     if ($amt <= 0.009 || !preg_match('/^(\d{4})-(\d{2})$/', (string)$ym, $pm)) continue;
-                    $last = (int)date('t', mktime(0, 0, 0, (int)$pm[2], 1, (int)$pm[1]));
-                    $d = sprintf('%s-%02d', $ym, min($dueDay, $last));
-                    if ($d < $from || $d > $to) continue;
-                    $k['expectedCount']++; $k['expectedAmount'] += $amt;
-                    $totals['expectedCount']++; $totals['expectedAmount'] += $amt;
-                    $accounts[$akey]['expected'] += $amt;
+                    if ((string)$pm[1] !== $projYear) continue;
+                    $accountExpected += $amt;
+                }
+                if ($accountExpected > 0.009) {
+                    $k['expectedCount']++; $k['expectedAmount'] += $accountExpected;
+                    $totals['expectedCount']++; $totals['expectedAmount'] += $accountExpected;
+                    $accounts[$akey]['expected'] += $accountExpected;
                 }
             }
 
@@ -1004,7 +1010,7 @@ try {
         });
 
         // Every account behind the period cards (Actual due, Arrears, Total
-        // due, Collected, Still unpaid, Expected Excel, Floating account).
+        // due, Collected, Still unpaid, Projected Annual Collections, Floating account).
         // The client filters this list per card, so all the money figures and
         // their account counts always match the cards.
         $accountDetails = [];
