@@ -3100,7 +3100,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
                         <th>Code</th><th>Buyer</th><th>Project</th><th>Phase</th><th>Blk</th><th>Lot</th>
                         <th>Balance</th><th>Monthly</th><th>First Due</th>
                         <th>Collected</th><th>Date</th><th>OR</th>
-                        <th>Email</th><th>Cellphone</th><th>Next Due</th><th></th>
+                        <th>Email</th><th>Cellphone</th><th>Next Due</th><th>Account status</th><th></th>
                       </tr>
                     </thead>
                     <tbody id="impReviewBody"></tbody>
@@ -7143,8 +7143,40 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         + '<td>' + inp('email', a.email, 'w-wide', 'email') + '</td>'
         + '<td>' + inp('phone', a.phone, 'w-num', 'tel') + '</td>'
         + '<td style="white-space:nowrap;">' + escapeHtml(a.nextDue || 'Settled') + '<span class="imp-sub">' + escapeHtml(formatPHP(a.nextAmount)) + ' &bull; bal ' + escapeHtml(formatPHP(a.outstanding)) + '</span></td>'
+        + '<td><select data-act="class" title="Floating = still ongoing. Finished / Cancelled accounts leave the Floating Accounts page.">'
+          + '<option value=""' + (a.accountClass ? '' : ' selected') + ' disabled>Not set</option>'
+          + [['ONGOING', 'Floating'], ['FINISHED', 'Finished'], ['CANCELLED', 'Cancelled']].map(o =>
+              '<option value="' + o[0] + '"' + (a.accountClass === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('')
+          + '</select></td>'
         + '<td>' + save + '</td>'
         + '</tr>';
+    }
+
+    // Set Floating / Finished / Cancelled straight from the review table. It only
+    // changes the account's status (no balance/monthly needed), so it also works
+    // for paid accounts that have no monthly amount and on confirmed batches.
+    async function impSetAccountClass(sel) {
+      const tr = sel.closest('tr[data-id]');
+      const id = Number(tr.dataset.id);
+      sel.disabled = true;
+      try {
+        const res = await fetch(API_BASE + '/php/api_account_status.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'set', officerId: currentUser.officerId || '', contractId: id, status: sel.value, note: 'Set in Import review' })
+        });
+        const data = await res.json().catch(() => ({ success: false, message: 'Server error (HTTP ' + res.status + ').' }));
+        if (!res.ok || !data.success) throw new Error(data.message || 'Request failed.');
+        const a = impReview.accounts.find(x => x.contractId === id);
+        if (a) a.accountClass = sel.value;
+        showToast('CON-' + id + ' set to ' + sel.options[sel.selectedIndex].text + '.', 'success');
+      } catch (err) {
+        showToast(escapeHtml(err.message), 'info');
+        const a = impReview.accounts.find(x => x.contractId === id);
+        sel.value = a && a.accountClass ? a.accountClass : '';
+      } finally {
+        sel.disabled = false;
+      }
     }
 
     function impRenderReview() {
@@ -7170,7 +7202,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       else document.getElementById('impReviewNeedsMonthly').classList.remove('ok');
       body.innerHTML = list.length
         ? list.map(a => impReviewRow(a, isEditable(a))).join('')
-        : '<tr><td colspan="16" style="text-align:center;padding:18px;color:var(--text-muted);">'
+        : '<tr><td colspan="17" style="text-align:center;padding:18px;color:var(--text-muted);">'
           + (onlyNeeds ? 'No account here still needs a monthly amount.' : 'No accounts match.') + '</td></tr>';
       const title = document.getElementById('impReviewTitle');
       title.textContent = 'Batch #' + impReview.batchId + ' — ' + impReview.accounts.length + ' account(s)'
@@ -7311,8 +7343,12 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         if (btn) impSaveReviewRow(btn.closest('tr[data-id]'));
       });
       document.getElementById('impReviewBody').addEventListener('input', (e) => {
+        if (e.target.matches('select[data-act="class"]')) return;
         const tr = e.target.closest('tr[data-id]');
         if (tr) tr.classList.add('imp-dirty');
+      });
+      document.getElementById('impReviewBody').addEventListener('change', (e) => {
+        if (e.target.matches('select[data-act="class"]')) impSetAccountClass(e.target);
       });
       document.getElementById('impReviewSearch').addEventListener('input', impRenderReview);
       document.getElementById('impReviewNeedsMonthly').addEventListener('click', () => {
