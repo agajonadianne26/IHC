@@ -58,9 +58,13 @@ try {
         // no automated reminders until the clerk confirms the batch.
         require_once __DIR__ . '/legacy-import.php';
         $unverified = ihc_unverified_import_contract_ids($pdo);
+        $needingCompletion = [];
+        foreach ($pdo->query("SELECT id FROM contracts WHERE needs_completion = 1") as $contactRow) {
+            $needingCompletion[(int)$contactRow['id']] = true;
+        }
         foreach ($pdo->query('SELECT id FROM contracts ORDER BY id') as $contractRow) {
             $contractId = (int)$contractRow['id'];
-            if (isset($unverified[$contractId])) continue;
+            if (isset($unverified[$contractId]) || isset($needingCompletion[$contractId])) continue;
             try {
                 $document = soa_build_document($pdo, $contractId, '', $today);
             } catch (Throwable $e) {

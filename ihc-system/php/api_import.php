@@ -339,8 +339,8 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         // Contact details from the workbook, stored exactly as supplied (the
         // clerk can correct them in the preview). No email/phone formatting or
         // format checks here.
-        $email = (string)($cell($cells, $c['email']) ?? '');
-        $phone = imp_str($cell($cells, $c['phone']));
+        $email = (string)($r['email'] ?? '');
+        $phone = (string)($r['phone'] ?? '');
 
         $ov = is_array($overrides[(string)$n] ?? null) ? $overrides[(string)$n] : [];
         $manual = [];
@@ -746,8 +746,8 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
 
     $nm = !empty($r['needsMonthly']);
     $bal = $r['openingBalance'] !== null ? max(0.0, (float)$r['openingBalance']) : 0.0;
-    $email = (string)($r['email'] ?? '') !== '' ? $r['email'] : (string)$c['email'];
-    $phone = (string)($r['phone'] ?? '') !== '' ? $r['phone'] : (string)$c['cellphone_number'];
+    $email = (string)($r['email'] ?? '');
+    $phone = (string)($r['phone'] ?? '');
     $pdo->prepare(
         'UPDATE contracts SET total_contract_price = ?, opening_balance = ?, opening_balance_as_of = ?, monthly_amortization = ?,
                 installment_terms = ?, start_date = ?, needs_monthly = ?, legacy_data = ?, legacy_projection = ?,
@@ -855,7 +855,7 @@ function imp_relink_unit(PDO $pdo, array $batch, int $contractId, string $oldLab
         } else {
             $pdo->prepare(
                 "INSERT INTO property_units (display_label, project, phase, building, unit_number, status, current_contract_id)
-                 VALUES (?,?,?,?,?,'SOLD',?)"
+                 VALUES (?,?,?,?,?, 'SOLD', ?)"
             )->execute([
                 $label,
                 $parts['project'] !== '' ? mb_substr($parts['project'], 0, 255) : null,
@@ -1367,8 +1367,8 @@ try {
     $findUnit = $pdo->prepare('SELECT id, current_contract_id FROM property_units WHERE display_label = ? LIMIT 1');
     $linkUnit = $pdo->prepare('UPDATE property_units SET current_contract_id = ? WHERE id = ?');
     $insUnit = $pdo->prepare(
-        'INSERT INTO property_units (display_label, project, phase, building, unit_number, status, current_contract_id)
-         VALUES (?,?,?,?,?,\'SOLD\',?)'
+        "INSERT INTO property_units (display_label, project, phase, building, unit_number, status, current_contract_id)
+         VALUES (?,?,?,?,?, 'SOLD', ?)"
     );
     $insPayment = $pdo->prepare(
         'INSERT INTO payments (contract_id, amount, payment_method, date_collected, or_number, remarks, posted_by,
@@ -1384,7 +1384,7 @@ try {
         // Existing accounts first (no batch needed when only updating).
         $updated = []; $updatePayments = 0;
         foreach ($toUpdate as $r) {
-            $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, $fileName);
+            $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, $fileLabel);
             $updated[] = $res;
             if ($res['paymentAdded']) $updatePayments++;
         }
