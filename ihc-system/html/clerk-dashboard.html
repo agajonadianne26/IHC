@@ -896,6 +896,15 @@
     .table-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 6px; }
     .table-scroll::-webkit-scrollbar-thumb:hover { background: #64748b; }
 
+    .table-scroll-top {
+      height: 14px;
+      overflow-y: hidden;
+    }
+
+    .table-scroll-top > div { height: 1px; }
+    .assigned-client-table-scroll { scrollbar-width: none; }
+    .assigned-client-table-scroll::-webkit-scrollbar { display: none; }
+
     .data-table {
       width: 100%;
       border-collapse: collapse;
@@ -2601,7 +2610,10 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     </div>
   </div>
 
- 
+  <button class="btn-logout-sidebar btn-theme" data-theme-toggle type="button" aria-label="Switch to dark mode" aria-pressed="false">
+    <i data-lucide="moon" style="width:14px;height:14px;"></i>
+    <span>Dark Mode</span>
+  </button>
 
   <button class="btn-logout-sidebar" id="logoutBtn" type="button">
     <i data-lucide="log-out"></i>
@@ -2718,7 +2730,10 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
             </div>
           </div>
 
-          <div class="table-scroll">
+          <div class="table-scroll table-scroll-top" id="assignedClientsScrollTop" role="region" aria-label="Scroll assigned client payments horizontally" tabindex="0">
+            <div id="assignedClientsScrollSpacer" aria-hidden="true"></div>
+          </div>
+          <div class="table-scroll assigned-client-table-scroll" id="assignedClientsScroll">
             <table class="data-table">
               <thead>
                 <tr>
@@ -3928,6 +3943,28 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
        TABLE RENDER
     ========================================== */
     const tableBody = document.getElementById('tableBody');
+    const assignedClientsScroll = document.getElementById('assignedClientsScroll');
+    const assignedClientsScrollTop = document.getElementById('assignedClientsScrollTop');
+    const assignedClientsScrollSpacer = document.getElementById('assignedClientsScrollSpacer');
+    const syncAssignedClientsScroll = () => {
+      const table = assignedClientsScroll.querySelector('table');
+      const contentWidth = Math.max(table.scrollWidth, assignedClientsScroll.clientWidth);
+      assignedClientsScrollSpacer.style.width = contentWidth + 'px';
+      assignedClientsScrollTop.hidden = contentWidth <= assignedClientsScroll.clientWidth;
+      assignedClientsScrollTop.scrollLeft = assignedClientsScroll.scrollLeft;
+    };
+    assignedClientsScrollTop.addEventListener('scroll', () => {
+      if (assignedClientsScroll.scrollLeft !== assignedClientsScrollTop.scrollLeft) {
+        assignedClientsScroll.scrollLeft = assignedClientsScrollTop.scrollLeft;
+      }
+    });
+    assignedClientsScroll.addEventListener('scroll', () => {
+      if (assignedClientsScrollTop.scrollLeft !== assignedClientsScroll.scrollLeft) {
+        assignedClientsScrollTop.scrollLeft = assignedClientsScroll.scrollLeft;
+      }
+    });
+    window.addEventListener('resize', syncAssignedClientsScroll);
+    new ResizeObserver(syncAssignedClientsScroll).observe(assignedClientsScroll);
     const searchInput = document.getElementById('tableSearch');
     const clientSortOrder = document.getElementById('clientSortOrder');
     const filterTabs = document.querySelectorAll('.filter-tab');
@@ -3989,6 +4026,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
               <small>Try adjusting your search or filter</small>
             </div>
           </td></tr>`;
+        syncAssignedClientsScroll();
         lucide.createIcons();
         return;
       }
@@ -4018,6 +4056,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
             </td>
           </tr>`;
       }).join('');
+      syncAssignedClientsScroll();
       lucide.createIcons();
     };
 

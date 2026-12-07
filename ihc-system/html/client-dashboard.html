@@ -450,20 +450,25 @@
     }
     if (session.role !== 'client') { window.location.href = '../log in.html'; return; }
 
-    const themeButton = document.getElementById('themeToggleBtn');
+    const themeButtons = document.querySelectorAll('[data-theme-toggle]');
     function applyTheme(theme, persist) {
       const dark = theme === 'dark';
       document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-      themeButton.innerHTML = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '" style="width:14px;height:14px;"></i>' +
-        '<span>' + (dark ? 'Light Mode' : 'Dark Mode') + '</span>';
-      themeButton.setAttribute('aria-pressed', String(dark));
+      themeButtons.forEach((themeButton) => {
+        themeButton.innerHTML = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '" style="width:14px;height:14px;"></i>' +
+          '<span>' + (dark ? 'Light Mode' : 'Dark Mode') + '</span>';
+        themeButton.setAttribute('aria-pressed', String(dark));
+        themeButton.setAttribute('aria-label', 'Switch to ' + (dark ? 'light' : 'dark') + ' mode');
+      });
       lucide.createIcons();
       if (persist) {
         try { localStorage.setItem('IHC_THEME', dark ? 'dark' : 'light'); } catch (e) {}
       }
     }
-    themeButton.addEventListener('click', () => {
-      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+    themeButtons.forEach((themeButton) => {
+      themeButton.addEventListener('click', () => {
+        applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+      });
     });
     applyTheme(document.documentElement.getAttribute('data-theme') || 'light', false);
 
@@ -1097,6 +1102,10 @@
             <small id="sidebarRole">Role</small>
           </div>
         </div>
+        <button class="btn-logout-sidebar btn-theme" data-theme-toggle type="button" aria-label="Switch to dark mode" aria-pressed="false">
+          <i data-lucide="moon" style="width:14px;height:14px;"></i>
+          <span>Dark Mode</span>
+        </button>
         <button class="btn-logout-sidebar" id="logoutBtn">
           <i data-lucide="log-out" style="width:14px;height:14px;"></i>
           <span>Sign Out</span>
@@ -1332,7 +1341,7 @@
                 <strong style="font-size:12px; display:block;">Dark Mode</strong>
                 <span style="font-size:11px; color:var(--text-muted);">Switch between light and dark appearance</span>
               </div>
-              <button class="btn-primary" id="themeToggleBtn" type="button" aria-pressed="false">
+              <button class="btn-primary" id="themeToggleBtn" data-theme-toggle type="button" aria-pressed="false">
                 <i data-lucide="moon" style="width:14px;height:14px;"></i>
                 <span>Dark Mode</span>
               </button>

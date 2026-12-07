@@ -711,6 +711,9 @@
       for (let n = y - 2; n <= y + 1; n++) html += '<option value="' + n + '"' + (n === y ? ' selected' : '') + '>' + n + '</option>';
       return html;
     };
+    const reportYearOptions = () => ['<option value="week">This week</option>', '<option value="other" disabled>Month/date filter</option>']
+      .concat([2024, 2025, 2026, 2027].map(year => '<option value="' + year + '">' + year + '</option>'))
+      .join('');
     const thisMonth = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); };
     const monthRange = (ym) => {
       const [y, m] = ym.split('-').map(Number);
@@ -725,7 +728,7 @@
     let reqSeq = 0;
     
 const state = {
-    period: o.officerId ? 'month' : 'week',
+    period: 'week',
     month: thisMonth(),
     selectedDate: '',
     from: '',
@@ -744,6 +747,7 @@ const state = {
         '<div class="dues-top">' +
           '<div class="dues-bar">' +
             '<span class="dues-range" data-el="range">…</span>' +
+            '<select data-el="reportYear" aria-label="Report period">' + reportYearOptions() + '</select>' +
           '</div>' +
           '<div class="dues-bar">' +
             '<span class="dues-updated" data-el="updated"></span>' +
@@ -755,7 +759,7 @@ const state = {
         '</div>' +
         '<div class="dues-bar">' +
   (o.officerId
-    ? '<input type="month" data-el="month" value="' + thisMonth() + '" aria-label="Filter by month" title="Select month">' +
+    ? '<input type="month" data-el="month" aria-label="Filter by month" title="Select month">' +
       '<input type="date" data-el="date" aria-label="Filter by date" title="Select exact date">'
     : '') +
   (o.showClerks ? '<select data-el="officer" aria-label="Clerk"><option value="">All clerks</option></select>' : '') +
@@ -1026,6 +1030,7 @@ if (o.officerId) {
     $('month').addEventListener('change', (e) => {
         if (!e.target.value) return;
 
+        $('reportYear').value = 'other';
         state.month = e.target.value;
         state.selectedDate = '';
         state.from = '';
@@ -1039,6 +1044,7 @@ if (o.officerId) {
 
     // Exact date filter — Clerk Report only
     $('date').addEventListener('change', (e) => {
+        $('reportYear').value = 'other';
         state.selectedDate = e.target.value;
 
         if (state.selectedDate) {
@@ -1055,6 +1061,26 @@ if (o.officerId) {
         refresh();
     });
 }
+
+$('reportYear').addEventListener('change', (e) => {
+  const value = e.target.value;
+  state.selectedDate = '';
+  state.from = '';
+  state.to = '';
+  if (o.officerId) {
+    $('month').value = '';
+    $('date').value = '';
+  }
+  if (value === 'week') {
+    state.period = 'week';
+  } else if (/^(2024|2025|2026|2027)$/.test(value)) {
+    state.period = 'custom';
+    state.from = value + '-01-01';
+    state.to = value + '-12-31';
+  }
+  state.page = 1;
+  refresh();
+});
 
 // Include overdue filter
 $('overdue').addEventListener('change', (e) => {
