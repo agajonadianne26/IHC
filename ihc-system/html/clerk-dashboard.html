@@ -896,6 +896,66 @@
     .table-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 6px; }
     .table-scroll::-webkit-scrollbar-thumb:hover { background: #64748b; }
 
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 24px;
+      background: var(--bg-input);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .filter-bar select,
+    .filter-bar input[type="date"] {
+      height: 32px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0 10px;
+      font-size: 11px;
+      font-family: inherit;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      outline: none;
+    }
+
+    .filter-bar select:focus,
+    .filter-bar input[type="date"]:focus {
+      border-color: var(--accent-blue);
+    }
+
+    .custom-date-group {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .custom-date-group.visible {
+      display: inline-flex;
+    }
+
+    .btn-reset-filters {
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      margin-left: auto;
+      transition: all var(--transition);
+    }
+
+    .btn-reset-filters:hover {
+      background: var(--bg-card);
+      color: var(--text-primary);
+    }
+
     .table-scroll-top {
       height: 14px;
       overflow-y: hidden;
@@ -2730,6 +2790,45 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
             </div>
           </div>
 
+          <!-- NEW MULTI-FILTER BAR -->
+          <div class="filter-bar">
+            <select id="filterProperty" aria-label="Filter by property or project">
+              <option value="all">All Properties</option>
+            </select>
+
+            <select id="filterPaymentType" aria-label="Filter by payment type">
+              <option value="all">All Payment Types</option>
+              <option value="downpayment">Downpayment</option>
+              <option value="installment">Installment Payment</option>
+              <option value="needs_monthly">Needs Monthly</option>
+              <option value="settled">Settled in Full</option>
+            </select>
+
+            <select id="filterNotification" aria-label="Filter by notification status">
+              <option value="all">All Notifications</option>
+              <option value="sent">SMS &amp; Email Sent</option>
+              <option value="pending">Pending</option>
+              <option value="failed">Failed</option>
+            </select>
+
+            <select id="filterDueRange" aria-label="Filter by due date range">
+              <option value="all">All Due Dates</option>
+              <option value="this-week">Due This Week (Mon–Sun)</option>
+              <option value="this-month">Due This Month</option>
+              <option value="next-month">Due Next Month</option>
+              <option value="custom">Custom Date Range...</option>
+            </select>
+
+            <div class="custom-date-group" id="customDateGroup">
+              <span>From</span>
+              <input type="date" id="filterDateFrom" aria-label="Due date from">
+              <span>to</span>
+              <input type="date" id="filterDateTo" aria-label="Due date to">
+            </div>
+
+            <button type="button" class="btn-reset-filters" id="resetClientFilters">Reset Filters</button>
+          </div>
+
           <div class="table-scroll table-scroll-top" id="assignedClientsScrollTop" role="region" aria-label="Scroll assigned client payments horizontally" tabindex="0">
             <div id="assignedClientsScrollSpacer" aria-hidden="true"></div>
           </div>
@@ -3967,7 +4066,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     new ResizeObserver(syncAssignedClientsScroll).observe(assignedClientsScroll);
     const searchInput = document.getElementById('tableSearch');
     const clientSortOrder = document.getElementById('clientSortOrder');
-    const filterTabs = document.querySelectorAll('.filter-tab');
+    const filterTabs = document.querySelectorAll('#filterTabs .filter-tab');
     let activeFilter = 'all';
     const CLIENTS_PER_PAGE = 25;
     let clientsPage = 1;
@@ -4007,6 +4106,69 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         onGo(Math.min(pages, Math.max(1, Number(btn.dataset.go))));
       };
     }
+
+    // ---- Multi-filter (Property / Payment Type / Notification / Due Date) ----
+    const filterProperty = document.getElementById('filterProperty');
+    const filterPaymentType = document.getElementById('filterPaymentType');
+    const filterNotification = document.getElementById('filterNotification');
+    const filterDueRange = document.getElementById('filterDueRange');
+    const customDateGroup = document.getElementById('customDateGroup');
+    const filterDateFrom = document.getElementById('filterDateFrom');
+    const filterDateTo = document.getElementById('filterDateTo');
+    const resetClientFilters = document.getElementById('resetClientFilters');
+
+    // "Block 1 Lot 45, Marita Villas" -> "Marita Villas"
+    const extractProjectName = (propertyStr) => {
+      if (!propertyStr) return '';
+      const parts = String(propertyStr).split(',').map(p => p.trim()).filter(Boolean);
+      return parts.length > 1 ? parts[parts.length - 1] : parts[0];
+    };
+
+    const populatePropertyFilter = () => {
+      const currentVal = filterProperty.value;
+      const projects = Array.from(new Set(
+        myContracts.map(c => extractProjectName(c.property)).filter(Boolean)
+      )).sort((a, b) => a.localeCompare(b));
+      filterProperty.innerHTML = '<option value="all">All Properties</option>' +
+        projects.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+      if (projects.includes(currentVal)) filterProperty.value = currentVal;
+    };
+
+    const matchesDueDateRange = (dueDateObj) => {
+      const range = filterDueRange.value;
+      if (range === 'all') return true;
+      if (!(dueDateObj instanceof Date) || isNaN(dueDateObj.getTime())) return false;
+      const due = new Date(dueDateObj.getFullYear(), dueDateObj.getMonth(), dueDateObj.getDate());
+      if (range === 'this-week') {
+        const monday = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() - ((TODAY.getDay() + 6) % 7));
+        const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+        return due >= monday && due <= sunday;
+      }
+      if (range === 'this-month') {
+        return due.getFullYear() === TODAY.getFullYear() && due.getMonth() === TODAY.getMonth();
+      }
+      if (range === 'next-month') {
+        const nm = new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, 1);
+        return due.getFullYear() === nm.getFullYear() && due.getMonth() === nm.getMonth();
+      }
+      if (range === 'custom') {
+        if (filterDateFrom.value && due < new Date(filterDateFrom.value + 'T00:00:00')) return false;
+        if (filterDateTo.value && due > new Date(filterDateTo.value + 'T23:59:59')) return false;
+      }
+      return true;
+    };
+
+    // Search box + the 4 extra filters (the status tabs are applied separately).
+    const matchesExtraFilters = (c) => {
+      const s = searchInput.value.toLowerCase().trim();
+      if (s && !(String(c.client).toLowerCase().includes(s)
+        || String(c.id).toLowerCase().includes(s)
+        || String(c.property || '').toLowerCase().includes(s))) return false;
+      if (filterProperty.value !== 'all' && extractProjectName(c.property) !== filterProperty.value) return false;
+      if (filterPaymentType.value !== 'all' && String(c.paymentKind || '').toLowerCase() !== filterPaymentType.value) return false;
+      if (filterNotification.value !== 'all' && c.notification !== filterNotification.value) return false;
+      return matchesDueDateRange(c.dueDate);
+    };
 
     const renderTable = (all) => {
       const pages = Math.max(1, Math.ceil(all.length / CLIENTS_PER_PAGE));
@@ -4061,38 +4223,54 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     };
 
     const updateCounts = () => {
-      const s = searchInput.value.toLowerCase().trim();
-      const f = (status) => myContracts.filter(c => {
-        const ms = !s || c.client.toLowerCase().includes(s) || c.id.toLowerCase().includes(s);
-        return ms && (status === 'all' || c.status === status);
-      });
-      document.getElementById('countAll').textContent = f('all').length;
-      document.getElementById('countDueSoon').textContent = f('due-soon').length;
-      document.getElementById('countOverdue').textContent = f('overdue').length;
-      document.getElementById('countPaid').textContent = f('paid').length;
+      const base = myContracts.filter(matchesExtraFilters);
+      document.getElementById('countAll').textContent = base.length;
+      document.getElementById('countDueSoon').textContent = base.filter(c => c.status === 'due-soon').length;
+      document.getElementById('countOverdue').textContent = base.filter(c => c.status === 'overdue').length;
+      document.getElementById('countPaid').textContent = base.filter(c => c.status === 'paid').length;
     };
 
     const applyFilters = () => {
-      const s = searchInput.value.toLowerCase().trim();
-      const filtered = myContracts.filter(c => {
-        const ms = !s || c.client.toLowerCase().includes(s) || c.id.toLowerCase().includes(s);
-        const mf = activeFilter === 'all' || c.status === activeFilter;
-        return ms && mf;
-      });
+      const filtered = myContracts.filter(c =>
+        matchesExtraFilters(c) && (activeFilter === 'all' || c.status === activeFilter));
       renderTable(sortClientsByCreatedDate(filtered));
       updateCounts();
     };
 
-    searchInput.addEventListener('input', () => { clientsPage = 1; applyFilters(); });
-    clientSortOrder.addEventListener('change', () => { clientsPage = 1; applyFilters(); });
+    const onFilterChanged = () => { clientsPage = 1; applyFilters(); };
+
+    searchInput.addEventListener('input', onFilterChanged);
+    clientSortOrder.addEventListener('change', onFilterChanged);
+    filterProperty.addEventListener('change', onFilterChanged);
+    filterPaymentType.addEventListener('change', onFilterChanged);
+    filterNotification.addEventListener('change', onFilterChanged);
+    filterDateFrom.addEventListener('change', onFilterChanged);
+    filterDateTo.addEventListener('change', onFilterChanged);
+    filterDueRange.addEventListener('change', () => {
+      customDateGroup.classList.toggle('visible', filterDueRange.value === 'custom');
+      onFilterChanged();
+    });
+
+    resetClientFilters.addEventListener('click', () => {
+      searchInput.value = '';
+      filterProperty.value = 'all';
+      filterPaymentType.value = 'all';
+      filterNotification.value = 'all';
+      filterDueRange.value = 'all';
+      filterDateFrom.value = '';
+      filterDateTo.value = '';
+      customDateGroup.classList.remove('visible');
+      filterTabs.forEach(t => t.classList.toggle('active', t.dataset.filter === 'all'));
+      activeFilter = 'all';
+      onFilterChanged();
+    });
 
     filterTabs.forEach(tab => {
       tab.addEventListener('click', () => {
         filterTabs.forEach(t => t.classList.remove('active'));
         tab.classList.add('active');
         activeFilter = tab.dataset.filter;
-        clientsPage = 1;
-        applyFilters();
+        onFilterChanged();
       });
     });
 
@@ -4106,7 +4284,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     });
     document.querySelectorAll('.kpi-link[data-goto-filter]').forEach(card => {
       card.addEventListener('click', () => {
-        const tab = document.querySelector('.filter-tab[data-filter="' + card.dataset.gotoFilter + '"]');
+        const tab = document.querySelector('#filterTabs .filter-tab[data-filter="' + card.dataset.gotoFilter + '"]');
         if (tab) tab.click();
         document.querySelector('.view[data-view="clients"] .table-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
@@ -4261,6 +4439,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         showToast('Can\u2019t reach the server. Assigned clients could not be loaded.', 'info');
       }
       renderKPIs();
+      populatePropertyFilter();
       applyFilters();
       renderPostingQueue();
       renderNotifLog();
