@@ -927,7 +927,7 @@ try {
     ihc_ensure_import_batches($pdo);
 
     $raw = file_get_contents('php://input') ?: '';
-    if (strlen($raw) > 20 * 1024 * 1024) imp_fail('The upload is too large.');
+    if (strlen($raw) > 40 * 1024 * 1024) imp_fail('The upload is too large.');
     $data = json_decode($raw, true);
     if (!is_array($data)) imp_fail('Invalid JSON request.');
 

@@ -273,7 +273,7 @@ try {
     ihc_ensure_account_class($pdo);
 
     $raw = file_get_contents('php://input') ?: '';
-    if (strlen($raw) > 20 * 1024 * 1024) as_fail('The upload is too large.');
+    if (strlen($raw) > 40 * 1024 * 1024) as_fail('The upload is too large.');
     $data = json_decode($raw, true);
     if (!is_array($data)) as_fail('Invalid JSON request.');
 
