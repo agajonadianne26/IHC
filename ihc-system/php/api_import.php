@@ -900,6 +900,7 @@ function imp_account_view(PDO $pdo, array $c): array {
         'phone' => (string)$c['cellphone_number'],
         'accountStatus' => $c['account_status'],
         'needsMonthly' => !empty($c['needs_monthly']),
+        'accountClass' => $c['account_class'] ?? null,
         'payment' => $first ? [
             'amount' => (float)$first['amount'],
             'date' => (string)$first['date_collected'],
