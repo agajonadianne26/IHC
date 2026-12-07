@@ -7508,11 +7508,12 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
        LOGOUT
     ========================================== */
     document.getElementById('logoutBtn').addEventListener('click', async () => {
-      if (await window.confirmLogout()) {
-        localStorage.removeItem('IHC_USER');
-        window.location.href = '../log in.html';
-      }
-    });
+      const confirmed = await window.confirmLogout();
+      if (!confirmed) return;
+
+      localStorage.removeItem('IHC_USER');
+      window.location.href = '../log in.html';
+    }); 
 
     /* ==========================================
        LUCIDE ICONS
