@@ -2122,6 +2122,13 @@
               <tbody id="contractsBody"></tbody>
             </table>
           </div>
+          <div id="contractsPagination" style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 18px; flex-wrap:wrap;" hidden>
+            <span id="contractsPageInfo" style="font-size:12px; color:var(--text-secondary);"></span>
+            <div style="display:flex; gap:8px;">
+              <button class="btn-primary btn-white" id="contractsPrevPage" type="button">Previous</button>
+              <button class="btn-primary btn-white" id="contractsNextPage" type="button">Next</button>
+            </div>
+          </div>
         </section>
 
         <!-- ============================
@@ -3356,6 +3363,9 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     /* ==========================================
        CONTRACTS VIEW
     ========================================== */
+    const CONTRACTS_PAGE_SIZE = 25;
+    let contractsPage = 1;
+
     function sortContractsByDate(rows) {
       const direction = document.getElementById('contractSortOrder').value === 'old' ? 1 : -1;
       return rows.slice().sort((a, b) => {
@@ -3380,18 +3390,25 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
 
     function renderContracts() {
       const body = document.getElementById('contractsBody');
+      const pagination = document.getElementById('contractsPagination');
       const statusMap = { 'paid': 'ok', 'due-soon': 'warn', 'overdue': 'danger', 'current': 'ok' };
 
       if (!registerContracts.length) {
         body.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted);">No contracts found in the database.</td></tr>';
+        pagination.hidden = true;
         return;
       }
       const filteredContracts = getVisibleRegisterContracts();
       if (!filteredContracts.length) {
         body.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted);">No contracts match the selected terms and status.</td></tr>';
+        pagination.hidden = true;
         return;
       }
-      body.innerHTML = filteredContracts.map(c => {
+      const pageCount = Math.ceil(filteredContracts.length / CONTRACTS_PAGE_SIZE);
+      contractsPage = Math.min(contractsPage, pageCount);
+      const startIndex = (contractsPage - 1) * CONTRACTS_PAGE_SIZE;
+      const pageContracts = filteredContracts.slice(startIndex, startIndex + CONTRACTS_PAGE_SIZE);
+      body.innerHTML = pageContracts.map(c => {
         const st = c.status;
         const stLabel = st === 'paid' ? 'Current / Settled'
           : st === 'overdue' ? 'Overdue'
@@ -3409,11 +3426,36 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
             <td><span class="row-status ${statusMap[st] || 'ok'}"><span class="dot"></span>${stLabel}</span></td>
           </tr>`;
       }).join('');
+      pagination.hidden = filteredContracts.length <= CONTRACTS_PAGE_SIZE;
+      document.getElementById('contractsPageInfo').textContent =
+        'Showing ' + (startIndex + 1) + '–' + Math.min(startIndex + CONTRACTS_PAGE_SIZE, filteredContracts.length)
+        + ' of ' + filteredContracts.length + ' contracts · Page ' + contractsPage + ' of ' + pageCount;
+      document.getElementById('contractsPrevPage').disabled = contractsPage === 1;
+      document.getElementById('contractsNextPage').disabled = contractsPage === pageCount;
       lucide.createIcons();
     }
 
-    document.getElementById('contractStatusFilter').addEventListener('change', renderContracts);
-    document.getElementById('contractSortOrder').addEventListener('change', renderContracts);
+    document.getElementById('contractStatusFilter').addEventListener('change', () => {
+      contractsPage = 1;
+      renderContracts();
+    });
+    document.getElementById('contractSortOrder').addEventListener('change', () => {
+      contractsPage = 1;
+      renderContracts();
+    });
+    document.getElementById('contractsPrevPage').addEventListener('click', () => {
+      if (contractsPage > 1) {
+        contractsPage--;
+        renderContracts();
+      }
+    });
+    document.getElementById('contractsNextPage').addEventListener('click', () => {
+      const pageCount = Math.ceil(getVisibleRegisterContracts().length / CONTRACTS_PAGE_SIZE);
+      if (contractsPage < pageCount) {
+        contractsPage++;
+        renderContracts();
+      }
+    });
 
     const exportContractRegisterExcelBtn = document.getElementById('exportContractRegisterExcelBtn');
     exportContractRegisterExcelBtn.addEventListener('click', async () => {
@@ -3548,7 +3590,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
         let pageNumber = 0;
 
         while (rowIndex < sourceRows.length) {
-          let chunkSize = Math.min(36, sourceRows.length - rowIndex);
+          let chunkSize = Math.min(60, sourceRows.length - rowIndex);
           let canvas;
 
           while (true) {
@@ -3568,7 +3610,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
               table.style.maxWidth = '100%';
               table.style.tableLayout = 'fixed';
               table.style.boxSizing = 'border-box';
-              table.style.fontSize = '8pt';
+              table.style.fontSize = '5pt';
               table.querySelectorAll('thead th').forEach((cell, index) => {
                 cell.style.width = ['10%', '13%', '22%', '10%', '10%', '10%', '7%', '10%', '8%'][index] || '';
               });
@@ -3578,7 +3620,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
                 cell.style.wordWrap = 'break-word';
                 cell.style.overflowWrap = 'break-word';
                 cell.style.padding = '2px 4px';
-                cell.style.fontSize = '8pt';
+                cell.style.fontSize = '5pt';
                 cell.style.lineHeight = '1.1';
               });
             });

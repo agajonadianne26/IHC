@@ -2365,6 +2365,18 @@
   html[data-theme="dark"] .nc-ac-item:hover,
   html[data-theme="dark"] .nc-ac-item.active { background: #1f2d52; }
 
+  /* Payment summary cards */
+  html[data-theme="dark"] .nc-summary-head {
+    background: var(--bg-input);
+    border-bottom-color: var(--border);
+    color: var(--text-primary);
+  }
+  html[data-theme="dark"] .nc-summary-head h3 { color: var(--text-primary); }
+  html[data-theme="dark"] .nc-summary-head p { color: var(--text-secondary); }
+  html[data-theme="dark"] .nc-summary-row.primary span { color: #a7f3d0; }
+  html[data-theme="dark"] .nc-summary-row.primary strong { color: #6ee7b7; }
+  html[data-theme="dark"] #fsumValidity[style*="#059669"] { color: #6ee7b7 !important; }
+
   /* Payment-modal tints */
   html[data-theme="dark"] .pm-context { background: linear-gradient(135deg, #16203a, #1b2d55); }
   html[data-theme="dark"] .pm-context-item { border-color: var(--border); }
