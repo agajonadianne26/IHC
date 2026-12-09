@@ -996,7 +996,7 @@ try {
         $totals['unpaidAccountCount'] = count($viewKeys);
         $totals['accountCount'] = count($allAcctKeys);
         foreach ($clerkList as $i => $cl) {
-    $ck = (string)$cl['officerId'] !== '' ? (string)$cl['officerId'] : '—';
+    $ck = (string)$cl['officerId'] !== '' ? (string)$cl['officerId'] : '-';
     $clerkList[$i]['accountCount'] = count($clerkAcctKeys[$ck] ?? []);
     $clerkList[$i]['stillUnpaidCount'] = count($clerkBalanceKeys[$ck] ?? []);
     $clerkList[$i]['unpaidAccountCount'] = count($clerkViewKeys[$ck] ?? []);

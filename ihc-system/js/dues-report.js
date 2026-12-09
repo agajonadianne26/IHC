@@ -711,7 +711,7 @@
       for (let n = y - 2; n <= y + 1; n++) html += '<option value="' + n + '"' + (n === y ? ' selected' : '') + '>' + n + '</option>';
       return html;
     };
-    const reportYearOptions = () => ['<option value="week">This week</option>', '<option value="other" disabled>Month/date filter</option>']
+    const reportYearOptions = () => ['<option value="week">This week</option>']
       .concat([2024, 2025, 2026, 2027].map(year => '<option value="' + year + '">' + year + '</option>'))
       .join('');
     const thisMonth = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); };
@@ -1044,6 +1044,33 @@ $('reportYear').addEventListener('change', (e) => {
   state.page = 1;
   refresh();
 });
+
+// Exact date filter — Clerk Report only. Clearing it returns to the
+// currently selected report period (this week or the chosen year).
+if (o.officerId) {
+  $('date').addEventListener('change', (e) => {
+    const selected = e.target.value;
+    state.selectedDate = selected;
+    state.page = 1;
+    if (selected) {
+      state.period = 'custom';
+      state.from = selected;
+      state.to = selected;
+    } else {
+      const value = $('reportYear').value;
+      if (value === 'week') {
+        state.period = 'week';
+        state.from = '';
+        state.to = '';
+      } else {
+        state.period = 'custom';
+        state.from = value + '-01-01';
+        state.to = value + '-12-31';
+      }
+    }
+    refresh();
+  });
+}
 
 // Include overdue filter
 $('overdue').addEventListener('change', (e) => {
