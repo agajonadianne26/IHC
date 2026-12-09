@@ -3918,6 +3918,31 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     let myContracts = [];
     let myTotalCollections = 0;
     let loadingError = null;
+    let notificationLogRows = [];
+    let notificationLogError = '';
+
+    const loadNotificationLog = async () => {
+      try {
+        const params = new URLSearchParams({
+          action: 'notifications',
+          officerId: String(currentUser.officerId || ''),
+          _: String(Date.now())
+        });
+        const res = await fetch(API_BASE + '/php/api_dashboard.php?' + params.toString(), {
+          headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success || !Array.isArray(data.notifications)) {
+          throw new Error(data.message || 'Notification history could not be loaded.');
+        }
+        notificationLogRows = data.notifications;
+        notificationLogError = '';
+      } catch (err) {
+        console.error('Notification history failed to load:', err);
+        notificationLogRows = [];
+        notificationLogError = 'Notification history could not be loaded.';
+      }
+    };
 
     const readNotificationStatuses = () => {
       try {
@@ -4424,6 +4449,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         }
         myContracts = (data.clients || []).map(mapClientToRow);
         myTotalCollections = Number(data.totalCollections) || 0;
+        await loadNotificationLog();
       } catch (err) {
         loadingError = 'Server unreachable. Showing live data is unavailable.';
         showToast('Can\u2019t reach the server. Assigned clients could not be loaded.', 'info');
@@ -4529,6 +4555,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         if (data.success) {
           row.notification = 'sent';
           saveNotificationStatus(row.contractId, 'sent');
+          await loadNotificationLog();
           // Refresh every view that depends on notification state so the
           // change shows up immediately, not just after switching tabs.
           applyFilters();
@@ -5912,30 +5939,36 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     ========================================== */
     function renderNotifLog() {
       const body = document.getElementById('notifLogBody');
-      const currentUserContracts = myContracts;
-      const data = currentUserContracts.map((c, i) => ({
-        time: new Date(TODAY.getFullYear(), TODAY.getMonth(), 1 + (i % Math.max(9, TODAY.getDate() - 1)), 9 + (i % 8), (i * 13) % 60),
-        client: c.client,
-        id: c.id,
-        channel: c.notification === 'failed' ? 'SMS Only' : 'SMS & Email',
-        recipient: c.email || (c.client.split(' ')[0] + '@gmail.com'),
-        subject: 'Payment Reminder \u2014 ' + c.paymentType,
-        status: c.notification
-      })).sort((a, b) => b.time - a.time);
-
       const stClass = { 'sent': 'ok', 'pending': 'warn', 'failed': 'danger' };
       const stMap = { 'sent': 'Sent', 'pending': 'Pending', 'failed': 'Failed' };
 
-      body.innerHTML = data.map(n => `
+      if (notificationLogError) {
+        body.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">${escapeHtml(notificationLogError)}</td></tr>`;
+        return;
+      }
+      if (!notificationLogRows.length) {
+        body.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">No reminders have been sent yet.</td></tr>';
+        return;
+      }
+
+      body.innerHTML = notificationLogRows.map(n => {
+        const sentAt = new Date(String(n.sentAt || '').replace(' ', 'T'));
+        const time = Number.isNaN(sentAt.getTime())
+          ? '—'
+          : sentAt.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const channel = String(n.channel || '').toLowerCase() === 'sms' ? 'SMS' : 'Email';
+        const status = String(n.status || '').toLowerCase();
+        return `
         <tr>
-          <td style="white-space:nowrap; font-size:11px;">${n.time.toLocaleString('en-US', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' })}</td>
-          <td class="client-cell"><strong>${n.client}</strong></td>
-          <td><span class="contract-id">${n.id}</span></td>
-          <td class="clerk-cell">${n.channel}</td>
-          <td class="clerk-cell">${n.recipient}</td>
-          <td class="clerk-cell">${n.subject}</td>
-          <td><span class="row-status ${stClass[n.status]}"><span class="dot"></span>${stMap[n.status]}</span></td>
-        </tr>`).join('');
+          <td style="white-space:nowrap; font-size:11px;">${time}</td>
+          <td class="client-cell"><strong>${escapeHtml(n.client)}</strong></td>
+          <td><span class="contract-id">${escapeHtml(n.contractId)}</span></td>
+          <td class="clerk-cell">${channel}</td>
+          <td class="clerk-cell">${escapeHtml(n.recipient)}</td>
+          <td class="clerk-cell">${escapeHtml(n.subject)}</td>
+          <td><span class="row-status ${stClass[status] || 'warn'}"><span class="dot"></span>${stMap[status] || 'Pending'}</span></td>
+        </tr>`;
+      }).join('');
       lucide.createIcons();
     }
 

@@ -51,6 +51,49 @@ $stmt = $pdo->prepare('SELECT c.* FROM contracts c WHERE c.officer_id = ? ORDER 
 $stmt->execute([$officerId]);
 $clients = $stmt->fetchAll(PDO::FETCH_ASSOC); // FETCH_ASSOC keeps the array clean
 
+if (($_GET['action'] ?? '') === 'notifications') {
+    $contractCodes = [];
+    $clientNames = [];
+    foreach ($clients as $client) {
+        $contractId = (string)(int)$client['id'];
+        $contractCodes[] = 'CON-' . $contractId;
+        $contractCodes[] = $contractId;
+        $contractCodes[] = 'IHC-' . $contractId;
+        $clientNames[(int)$contractId] = (string)$client['client_name'];
+    }
+
+    $notifications = [];
+    if ($contractCodes) {
+        $placeholders = implode(',', array_fill(0, count($contractCodes), '?'));
+        $notificationStmt = $pdo->prepare(
+            "SELECT contract_id, client_email, channel, subject, status, sent_at
+             FROM notifications_logs
+             WHERE contract_id IN ($placeholders)
+               AND reminder_type IN ('manual', 'payment_posted')
+             ORDER BY sent_at DESC, id DESC
+             LIMIT 200"
+        );
+        $notificationStmt->execute($contractCodes);
+        foreach ($notificationStmt->fetchAll(PDO::FETCH_ASSOC) as $notification) {
+            if (!preg_match('/(\d+)\s*$/', (string)$notification['contract_id'], $match)) continue;
+            $contractId = (int)$match[1];
+            if (!isset($clientNames[$contractId])) continue;
+            $notifications[] = [
+                'sentAt' => (string)$notification['sent_at'],
+                'client' => $clientNames[$contractId],
+                'contractId' => 'CON-' . $contractId,
+                'channel' => (string)$notification['channel'],
+                'recipient' => (string)$notification['client_email'],
+                'subject' => (string)$notification['subject'],
+                'status' => (string)$notification['status'],
+            ];
+        }
+    }
+
+    echo json_encode(['success' => true, 'notifications' => $notifications]);
+    exit;
+}
+
 // payments.contract_id stores prefixed codes ('CON-19', sometimes a bare '7'
 // or 'IHC-14'), so query those variants for this clerk's contracts and fold
 // the rows onto integer ids in PHP. Never JOIN payments to contracts here:
