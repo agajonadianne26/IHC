@@ -505,25 +505,47 @@
   }
 
   // Date range for the modal's This week / This month / This year filter.
-  // Week = Monday–Sunday; month = calendar month; year = Jan 1–Dec 31.
+  // Anchored to the REPORT's own period, never to today's date: on a
+  // November report "This month" means November, so the buttons can neither
+  // drag December dates into other months nor hide the report's accounts
+  // behind the current week. Week = Monday–Sunday; month = calendar month;
+  // year = Jan 1–Dec 31. The result is clamped to the report period.
   function modalPeriodRange(period) {
-    const now = new Date();
     const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const parse = (s) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
+      return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+    };
+    const from = parse(modalData.from);
+    const to = parse(modalData.to);
+    // Anchor: today when the report covers today, otherwise the period start.
+    let anchor = new Date();
+    if (from && to) {
+      const t = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+      if (t < from || t > to) anchor = from;
+    } else if (from) {
+      anchor = from;
+    }
+    let range = null;
     if (period === 'week') {
-      const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+      const mon = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - ((anchor.getDay() + 6) % 7));
       const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
-      return { from: ymd(mon), to: ymd(sun) };
-    }
-    if (period === 'month') {
-      return {
-        from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)),
-        to: ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0))
+      range = { from: ymd(mon), to: ymd(sun) };
+    } else if (period === 'month') {
+      range = {
+        from: ymd(new Date(anchor.getFullYear(), anchor.getMonth(), 1)),
+        to: ymd(new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0))
       };
+    } else if (period === 'year') {
+      range = { from: anchor.getFullYear() + '-01-01', to: anchor.getFullYear() + '-12-31' };
+    } else {
+      return null;
     }
-    if (period === 'year') {
-      return { from: now.getFullYear() + '-01-01', to: now.getFullYear() + '-12-31' };
-    }
-    return null;
+    // Never look outside the report's own period.
+    if (from && range.from < ymd(from)) range.from = ymd(from);
+    if (to && range.to > ymd(to)) range.to = ymd(to);
+    if (range.from > range.to) return null;
+    return range;
   }
 
   function openCardModal(key, d) {
@@ -711,7 +733,11 @@
       for (let n = y - 2; n <= y + 1; n++) html += '<option value="' + n + '"' + (n === y ? ' selected' : '') + '>' + n + '</option>';
       return html;
     };
-    const reportYearOptions = () => ['<option value="week">This week</option>', '<option value="other" disabled>Month/date filter</option>']
+    // The period select is the single source of truth for the report period:
+    // "This week" / "This month" / a calendar year, plus an "Exact date"
+    // option that appears only while the date input is set. The month input
+    // chooses WHICH month "This month" means.
+    const reportYearOptions = () => ['<option value="week">This week</option>', '<option value="month" selected>This month</option>']
       .concat([2024, 2025, 2026, 2027].map(year => '<option value="' + year + '">' + year + '</option>'))
       .join('');
     const thisMonth = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); };
@@ -728,7 +754,7 @@
     let reqSeq = 0;
     
 const state = {
-    period: 'week',
+    period: 'month',
     month: thisMonth(),
     selectedDate: '',
     from: '',
@@ -758,10 +784,8 @@ const state = {
           '</div>' +
         '</div>' +
         '<div class="dues-bar">' +
-  (o.officerId
-    ? '<input type="month" data-el="month" aria-label="Filter by month" title="Select month">' +
-      '<input type="date" data-el="date" aria-label="Filter by date" title="Select exact date">'
-    : '') +
+          '<input type="month" data-el="month" aria-label="Filter by month" title="Select month">' +
+          '<input type="date" data-el="date" aria-label="Filter by date" title="Select exact date">' +
   (o.showClerks ? '<select data-el="officer" aria-label="Clerk"><option value="">All clerks</option></select>' : '') +
           '<select data-el="phase" aria-label="Property phase"><option value="">All phases</option></select>' +
           '<select data-el="perf" aria-label="Payment performance"><option value="">All performance</option><option value="Good">Good payers</option><option value="Fair">Fair</option><option value="Poor">Poor</option><option value="New">New (no history)</option></select>' +
@@ -780,6 +804,39 @@ const state = {
 
     const $ = (n) => root.querySelector('[data-el="' + n + '"]');
     const cols = o.showClerks ? 8 : 7;
+    // The toolbar opens on the current month, so the picker and the period
+    // select agree from the first paint.
+    $('month').value = state.month;
+    $('date').value = '';
+
+    // ---- Period select helpers ----------------------------------------
+    const fmtMonthLabel = (ym) => {
+      const [y, m] = String(ym).split('-').map(Number);
+      return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    };
+    const fmtDateLabel = (d) => {
+      const [y, m, dd] = String(d).split('-').map(Number);
+      return new Date(y, m - 1, dd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    };
+    // Adds/updates a dynamic option (used for the exact-date choice) so the
+    // select always describes the period actually being shown.
+    const ensureOption = (value, label) => {
+      const sel = $('reportYear');
+      let opt = sel.querySelector('option[value="' + value + '"]');
+      if (!opt) {
+        opt = document.createElement('option');
+        opt.value = value;
+        sel.appendChild(opt);
+      }
+      opt.textContent = label;
+      opt.disabled = false;
+      sel.value = value;
+      return opt;
+    };
+    const dropOption = (value) => {
+      const opt = $('reportYear').querySelector('option[value="' + value + '"]');
+      if (opt) opt.remove();
+    };
 
        function filteredRows() {
       const d = state.data;
@@ -1025,58 +1082,71 @@ if (state.q) qs.set('q', state.q);
       downloadCsv('dues' + who + '_' + d.period.from + '_to_' + d.period.to + (inc ? '_incl-overdue' : '') + '.csv', L);
     }
 
-   // Month filter — Clerk Report only
-if (o.officerId) {
-    $('month').addEventListener('change', (e) => {
-        if (!e.target.value) return;
+   // Month filter — picks WHICH month "This month" means.
+$('month').addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    state.month = e.target.value;
+    state.selectedDate = '';
+    state.from = '';
+    state.to = '';
+    state.period = 'month';
+    $('date').value = '';
+    dropOption('date');
+    $('reportYear').value = 'month';
+    state.page = 1;
+    refresh();
+});
 
-        $('reportYear').value = 'other';
-        state.month = e.target.value;
-        state.selectedDate = '';
+// Exact date filter — a single day as the report period.
+$('date').addEventListener('change', (e) => {
+    state.selectedDate = e.target.value;
+    if (state.selectedDate) {
+        state.period = 'custom';
+        state.from = state.selectedDate;
+        state.to = state.selectedDate;
+        ensureOption('date', 'Exact date: ' + fmtDateLabel(state.selectedDate));
+    } else {
+        dropOption('date');
+        state.period = 'month';
         state.from = '';
         state.to = '';
-        state.period = 'month';
-
-        $('date').value = '';
-        state.page = 1;
-        refresh();
-    });
-
-    // Exact date filter — Clerk Report only
-    $('date').addEventListener('change', (e) => {
-        $('reportYear').value = 'other';
-        state.selectedDate = e.target.value;
-
-        if (state.selectedDate) {
-            state.period = 'custom';
-            state.from = state.selectedDate;
-            state.to = state.selectedDate;
-        } else {
-            state.period = 'month';
-            state.from = '';
-            state.to = '';
-        }
-
-        state.page = 1;
-        refresh();
-    });
-}
+        $('month').value = state.month;
+        $('reportYear').value = 'month';
+    }
+    state.page = 1;
+    refresh();
+});
 
 $('reportYear').addEventListener('change', (e) => {
   const value = e.target.value;
+  if (value === 'date') {
+    // Re-selecting the exact-date option keeps the date already chosen.
+    if (!state.selectedDate) { $('reportYear').value = 'month'; return; }
+    state.period = 'custom';
+    state.from = state.selectedDate;
+    state.to = state.selectedDate;
+    state.page = 1;
+    refresh();
+    return;
+  }
   state.selectedDate = '';
   state.from = '';
   state.to = '';
-  if (o.officerId) {
-    $('month').value = '';
-    $('date').value = '';
-  }
+  $('date').value = '';
+  dropOption('date');
   if (value === 'week') {
     state.period = 'week';
+    $('month').value = '';
+  } else if (value === 'month') {
+    state.period = 'month';
+    $('month').value = state.month;
   } else if (/^(2024|2025|2026|2027)$/.test(value)) {
     state.period = 'custom';
     state.from = value + '-01-01';
     state.to = value + '-12-31';
+    $('month').value = '';
+  } else {
+    return;
   }
   state.page = 1;
   refresh();

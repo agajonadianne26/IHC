@@ -151,6 +151,13 @@
     .report-card .report-proj-select { height: 30px; border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; font-family: inherit; font-size: 11px; background: var(--bg-input); color: var(--text-primary); }
     .report-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
     .report-period-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+    .report-period-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg-input); }
+    .report-period-seg button { height: 30px; padding: 0 10px; border: 0; background: transparent; font-family: inherit; font-size: 11px; font-weight: 600; color: var(--text-secondary); cursor: pointer; transition: all .15s; }
+    .report-period-seg button + button { border-left: 1px solid var(--border); }
+    .report-period-seg button:hover { color: var(--text-primary); }
+    .report-period-seg button.on { background: var(--accent-blue); color: #fff; }
+    .report-month { height: 30px; border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; font-family: inherit; font-size: 11px; background: var(--bg-input); color: var(--text-primary); }
+    .report-month[hidden] { display: none; }
     @media (max-width: 720px) {
       .report-actions { width: 100%; justify-content: flex-start; }
       .report-period-label { width: 100%; }
@@ -2248,6 +2255,11 @@
               <p>Download live financial reports as Excel workbooks.</p>
             </div>
             <div class="report-actions">
+              <div class="report-period-seg" id="reportPeriodSeg" role="group" aria-label="Report period">
+                <button type="button" data-period="week">This Week</button>
+                <button type="button" data-period="month" class="on">This Month</button>
+              </div>
+              <input type="month" class="report-month" id="reportPeriodMonth" aria-label="Report month">
               <span class="report-period-label" id="reportPeriodLabel"></span>
               <button class="btn-primary" id="generateAllReportsBtn" type="button">
                 <i data-lucide="file-down" style="width:14px;height:14px;vertical-align:-2px;margin-right:5px;"></i>Export All Reports (Excel)
@@ -2800,8 +2812,8 @@
   ============================================= -->
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
-  <script src="../js/dues-report.js?v=29"></script>
-  <script src="../js/admin-reports.js?v=4"></script>
+  <script src="../js/dues-report.js?v=30"></script>
+  <script src="../js/admin-reports.js?v=5"></script>
   <script>
   'use strict';
 

@@ -529,6 +529,54 @@ try {
         exit;
     }
 
+    // ---- Excel workbook figures for an imported account ----------------
+    // Shared by action=dues and action=portfolio_report so the cards, the
+    // Clients-due list and the six-month collections chart always agree.
+    //
+    // Excel-style figures (match the collection workbook's header row):
+    //   actualDue = scheduled amounts falling in the period,
+    //   arrears   = unpaid from before the period, as of its first day
+    //               (payments dated before the period only),
+    //   collected = cash received in the period (payments.amount).
+    // For an imported account, its cutoff month uses the Excel's own
+    // "Actual due <Month>" / "ARREARS" values when the period covers it.
+    $excelCut = function (array $c): ?array {
+        if (empty($c['is_legacy']) || empty($c['opening_balance_as_of'])) return null;
+        $L = json_decode((string)($c['legacy_data'] ?? ''), true);
+        if (!is_array($L)) return null;
+        $first = substr((string)$c['opening_balance_as_of'], 0, 7) . '-01';
+        $label = 'ACTUAL DUE ' . strtoupper(date('F', strtotime($first)));
+        $due = null; $arr = null; $seen = false;
+        foreach ($L as $key => $v) {
+            $K = strtoupper(trim((string)$key));
+            if (!$seen) { if ($K === $label) { $seen = true; $due = $v; } continue; }
+            if (strpos($K, 'ARREARS') === 0) { $arr = $v; break; }
+        }
+        if (!$seen) return null;
+        $n = fn($x) => is_numeric($x = preg_replace('/[^0-9.\-]/', '', (string)$x)) ? (float)$x : 0.0;
+        // The Excel due falls on the account's due day in that month, so a
+        // week/half-month view adds up to the whole month.
+        $day = (int)$n($L['Due Date'] ?? 0) ?: (int)substr((string)($c['start_date'] ?? ''), 8, 2) ?: 1;
+        $last = date('Y-m-t', strtotime($first));
+        $dueDate = substr($first, 0, 8) . sprintf('%02d', min($day, (int)substr($last, 8, 2)));
+        return ['first' => $first, 'last' => $last, 'due' => $n($due), 'arrears' => $n($arr), 'dueDate' => $dueDate];
+    };
+
+    // Data window of an imported account: the workbook month it was
+    // imported as of (`opening_balance_as_of`). The report only has real
+    // data for that month (the Excel's own figures) plus older months that
+    // were kept as `legacy_month_snapshots` and any cash actually posted.
+    // Schedule rows outside the window are the import's reconstructed
+    // projections, so they are NOT dues: months before it are arrears
+    // placeholders and months after it (e.g. December 2026 when the last
+    // workbook is November) must show zero until a newer workbook exists.
+    // Non-imported contracts have no window and keep their live schedule.
+    $dataWindow = function (array $c): ?array {
+        if (empty($c['is_legacy']) || empty($c['opening_balance_as_of'])) return null;
+        $first = substr((string)$c['opening_balance_as_of'], 0, 7) . '-01';
+        return ['first' => $first, 'last' => date('Y-m-t', strtotime($first))];
+    };
+
     // ---- Dues & performance: who is due this week / month -------------
     // GET ?action=dues&period=week|month|custom[&from=&to=][&officerId=][&includeOverdue=1]
     //        [&phase=][&perf=][&q=][&unpaidOnly=1]
@@ -614,35 +662,6 @@ try {
         $accounts = [];           // account detail behind every period card
         $cashSurplus = [];        // account key => period cash not used by its schedule
 
-        // Excel-style figures (match the collection workbook's header row):
-        //   actualDue = scheduled amounts falling in the period,
-        //   arrears   = unpaid from before the period, as of its first day
-        //               (payments dated before the period only),
-        //   collected = cash received in the period (payments.amount).
-        // For an imported account, its cutoff month uses the Excel's own
-        // "Actual due <Month>" / "ARREARS" values when the period covers it.
-        $excelCut = function (array $c): ?array {
-            if (empty($c['is_legacy']) || empty($c['opening_balance_as_of'])) return null;
-            $L = json_decode((string)($c['legacy_data'] ?? ''), true);
-            if (!is_array($L)) return null;
-            $first = substr((string)$c['opening_balance_as_of'], 0, 7) . '-01';
-            $label = 'ACTUAL DUE ' . strtoupper(date('F', strtotime($first)));
-            $due = null; $arr = null; $seen = false;
-            foreach ($L as $key => $v) {
-                $K = strtoupper(trim((string)$key));
-                if (!$seen) { if ($K === $label) { $seen = true; $due = $v; } continue; }
-                if (strpos($K, 'ARREARS') === 0) { $arr = $v; break; }
-            }
-            if (!$seen) return null;
-            $n = fn($x) => is_numeric($x = preg_replace('/[^0-9.\-]/', '', (string)$x)) ? (float)$x : 0.0;
-            // The Excel due falls on the account's due day in that month, so a
-            // week/half-month view adds up to the whole month.
-            $day = (int)$n($L['Due Date'] ?? 0) ?: (int)substr((string)($c['start_date'] ?? ''), 8, 2) ?: 1;
-            $last = date('Y-m-t', strtotime($first));
-            $dueDate = substr($first, 0, 8) . sprintf('%02d', min($day, (int)substr($last, 8, 2)));
-            return ['first' => $first, 'last' => $last, 'due' => $n($due), 'arrears' => $n($arr), 'dueDate' => $dueDate];
-        };
-
         foreach ($contractRows as $c) {
             $oid = trim((string)($c['officer_id'] ?? ''));
             if ($officerFilter !== '' && $oid !== $officerFilter) continue;
@@ -697,6 +716,7 @@ try {
             $atStart = ihc_schedule($c, array_values(array_filter($allPays, fn($p) => (string)($p['date'] ?? '') < $from)), $from);
             $cDue = 0.0; $cArr = 0.0; $cutDue = 0.0;
             $cut = $excelCut($c);
+            $win = $dataWindow($c);
             foreach ($atStart['installments'] as $inst) {
                 $d = (string)$inst['dueDate'];
                 if ($d >= $from && $d <= $to) {
@@ -713,15 +733,19 @@ try {
                 if ($cut['dueDate'] >= $from && $cut['dueDate'] <= $to) $cDue += $cut['due'];
             }
             if ($cut && $from === $cut['first']) $cArr = $cut['arrears'];
-            // Before an imported account's cutoff month the schedule rows are only
-            // the import's arrears placeholders: months before it come from
-            // legacy_month_snapshots (added after this loop) instead.
-            if ($cut) {
+            // Outside the workbook window the schedule rows are only the
+            // import's own projections: months before it are arrears
+            // placeholders (legacy_month_snapshots supply those) and months
+            // after it have no workbook yet — both count as zero, so a
+            // December 2026 view of a November workbook is empty until the
+            // next workbook (or snapshot) is imported. Cash posted in the
+            // period still counts as collected.
+            if ($win) {
                 foreach ($atStart['installments'] as $inst) {
                     $d = (string)$inst['dueDate'];
-                    if ($d >= $from && $d <= $to && $d < $cut['first']) $cDue -= $inst['amount'];
+                    if ($d >= $from && $d <= $to && ($d < $win['first'] || $d > $win['last'])) $cDue -= $inst['amount'];
                 }
-                if ($from < $cut['first']) $cArr = 0.0;
+                if ($from < $win['first'] || $from > $win['last']) $cArr = 0.0;
             }
             $cCol = 0.0;
             foreach ($allPays as $p) {
@@ -814,8 +838,17 @@ try {
                 $due = (string)$inst['dueDate'];
                 $inPeriod = $due >= $from && $due <= $to;
                 $remaining = round(max(0.0, $inst['amount'] - $inst['paidAmount']), 2);
+                // Imported accounts only have real dues inside their workbook
+                // window: rows outside it are the import's own projections, so
+                // a period after the workbook month (December 2026 of a
+                // November import) lists nothing.
+                $inWin = $win === null || ($due >= $win['first'] && $due <= $win['last']);
+                // "From earlier" rows may only reach back into the window while
+                // the period still touches it — otherwise a December view would
+                // drag November's unpaid rows back in.
+                $carryGate = $win === null || $from <= $win['last'];
 
-                if ($inPeriod) {
+                if ($inPeriod && $inWin) {
                     $k['dueCount']++; $k['dueAmount'] += $inst['amount'];
                     $totals['dueCount']++; $totals['dueAmount'] += $inst['amount'];
                     if ($inst['paid']) {
@@ -827,14 +860,14 @@ try {
                         $k['unpaidCount']++; $k['unpaidAmount'] += $remaining;
                         $totals['unpaidCount']++; $totals['unpaidAmount'] += $remaining;
                     }
-                } elseif (!$inst['paid'] && $due < $from) {
+                } elseif ($carryGate && $inWin && !$inst['paid'] && $due < $from) {
                     $k['carriedCount']++; $k['carriedAmount'] += $remaining;
                     $totals['carriedCount']++; $totals['carriedAmount'] += $remaining;
                 }
 
-                $show = !$inst['paid'] && ($inPeriod || ($includeOverdue && $due < $from));
+                $show = !$inst['paid'] && $inWin && ($inPeriod || ($includeOverdue && $due < $from && $carryGate));
                 // "Filter unpaid" keeps only what is already overdue.
-                if ($unpaidOnly) $show = !$inst['paid'] && ($due < $today || ($includeOverdue && $due < $from));
+                if ($unpaidOnly) $show = !$inst['paid'] && $inWin && $carryGate && ($due < $today || ($includeOverdue && $due < $from));
                 if (!$show) continue;
                 $daysOverdue = $due < $today ? (int)((strtotime($today) - strtotime($due)) / 86400) : 0;
                 // Accounts listed in the table (each one counted once).
@@ -1080,6 +1113,32 @@ try {
             $months[$m->format('Y-m')] = ['month' => $m->format('Y-m'), 'label' => $m->format('M Y'), 'due' => 0.0, 'collected' => 0.0];
         }
 
+        // Workbook months among the six, keyed like the dues report's account
+        // keys. They replace the schedule's due exactly as action=dues does,
+        // so the chart never shows a month the cards would call empty.
+        $snapDue = [];     // account key => [Y-m => actual due]
+        $snapOrphan = [];  // Y-m => actual due for accounts no longer in the
+                           // system (contract_id NULL) — action=dues sums
+                           // those too, so the chart must not drop them.
+        try {
+            ihc_ensure_month_snapshots($pdo);
+            $snapPh = implode(',', array_fill(0, count($months), '?'));
+            $sres = $pdo->prepare("SELECT contract_id, legacy_code, officer_id, month, actual_due FROM legacy_month_snapshots WHERE month IN ($snapPh)");
+            $sres->execute(array_keys($months));
+            foreach ($sres->fetchAll() as $s) {
+                if ($officerFilter !== '' && trim((string)$s['officer_id']) !== $officerFilter) continue;
+                if ($s['contract_id'] === null || $s['contract_id'] === '') {
+                    $snapOrphan[$s['month']] = ((float)($snapOrphan[$s['month']] ?? 0.0)) + (float)$s['actual_due'];
+                    continue;
+                }
+                $skey = 'C:' . (int)$s['contract_id'];
+                $snapDue[$skey][$s['month']] = ((float)($snapDue[$skey][$s['month']] ?? 0.0)) + (float)$s['actual_due'];
+            }
+            foreach ($snapOrphan as $ym => $amt) {
+                if (isset($months[$ym])) $months[$ym]['due'] += (float)$amt;
+            }
+        } catch (Throwable $e) { /* history is optional */ }
+
         foreach ($contractRows as $c) {
             $oid = trim((string)($c['officer_id'] ?? ''));
             if ($officerFilter !== '' && $oid !== $officerFilter) continue;
@@ -1089,16 +1148,37 @@ try {
             $kpi['accounts']++;
             $kpi['outstanding'] += $built['outstanding'];
 
+            $win = $dataWindow($c);
+            $cut = $excelCut($c);
+            $winMonth = $win ? substr($win['first'], 0, 7) : null;
+            $schedDue = [];   // Y-m => scheduled amount (the raw ihc_schedule rows)
+
             $oldest = null; $overdueAmt = 0.0; $overdueCount = 0;
             foreach ($built['installments'] as $inst) {
                 if ($inst['amount'] <= 0.009) continue;
                 $ym = substr((string)$inst['dueDate'], 0, 7);
-                if (isset($months[$ym])) $months[$ym]['due'] += $inst['amount'];
+                if (isset($months[$ym])) $schedDue[$ym] = (($schedDue[$ym] ?? 0.0) + $inst['amount']);
                 if (!$inst['paid'] && $inst['dueDate'] < $today) {
                     $overdueAmt += $inst['amount'] - $inst['paidAmount'];
                     $overdueCount++;
                     if ($oldest === null) $oldest = $inst['dueDate'];
                 }
+            }
+            // Due per month, following the same data-window rules as the dues
+            // report: live contracts keep their schedule; imported accounts
+            // only count inside their workbook month (the Excel's own "Actual
+            // due" there), older months only when a snapshot holds them, and
+            // months after the workbook (December 2026 of a November import)
+            // stay zero until the next workbook arrives.
+            foreach ($months as $ym => $_) {
+                if ($win === null) {
+                    $months[$ym]['due'] += $schedDue[$ym] ?? 0.0;
+                } elseif ($ym === $winMonth) {
+                    $months[$ym]['due'] += $cut !== null ? (float)$cut['due'] : (float)($schedDue[$ym] ?? 0.0);
+                } elseif ($ym < $winMonth) {
+                    $months[$ym]['due'] += (float)($snapDue['C:' . $cid][$ym] ?? 0.0);
+                }
+                // $ym > $winMonth: no workbook yet — leave it at zero.
             }
             if (!empty($built['onHold'])) $key = 'current'; // needs monthly: nothing scheduled yet
             elseif ($built['settled']) $key = 'settled';

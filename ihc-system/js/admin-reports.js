@@ -32,7 +32,13 @@
   let mounted = false;
   let opts = {};
   let busy = false;
-  const state = { period: 'month' };
+  // The export period: This Week (Mon–Sun) or a chosen calendar month.
+  // Every fetch, filename and header label is derived from this state, so a
+  // November export can never claim to be December.
+  const state = {
+    period: 'month',
+    month: (function () { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })()
+  };
 
   const pad = (n) => String(n).padStart(2, '0');
   const localISO = (d) => {
@@ -94,12 +100,14 @@
     return fmtDate(period.from) + ' \u2013 ' + fmtDate(period.to);
   }
   function localPeriodLabel(period) {
-    const now = new Date();
     if (period === 'week') {
-      const mon = mondayOf(now);
+      const mon = mondayOf(new Date());
       return fmtDate(mon) + ' \u2013 ' + fmtDate(addDays(mon, 6));
     }
-    return now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const ym = state.month || localISO(new Date()).slice(0, 7);
+    const parts = ym.split('-');
+    return new Date(Number(parts[0]), Number(parts[1]) - 1, 1)
+      .toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   }
   function periodKind() { return state.period === 'week' ? 'Week' : 'Month'; }
   function periodTag(dues) {
@@ -146,10 +154,21 @@
   async function fetchDues() {
     const qs = new URLSearchParams({
       action: 'dues',
-      period: state.period === 'week' ? 'week' : 'month',
       includeOverdue: '1',
       _: String(Date.now())
     });
+    if (state.period === 'week') {
+      qs.set('period', 'week');
+    } else {
+      // The chosen month as a date range (past months included).
+      const ym = state.month || localISO(new Date()).slice(0, 7);
+      const parts = ym.split('-');
+      const y = Number(parts[0]);
+      const m = Number(parts[1]);
+      qs.set('period', 'custom');
+      qs.set('from', y + '-' + pad(m) + '-01');
+      qs.set('to', y + '-' + pad(m) + '-' + pad(new Date(y, m, 0).getDate()));
+    }
     return fetchJson(api('/php/api_admin.php?' + qs.toString()));
   }
   async function fetchPortfolio(dues) {
@@ -508,6 +527,41 @@
     }
   }
 
+  // This Week / This Month toggle + month picker in the Reports header.
+  // Changing them only updates the label — the workbooks are fetched on
+  // export, so whatever is selected at click time is what gets exported.
+  function bindPeriodControls() {
+    const seg = document.getElementById('reportPeriodSeg');
+    const monthInput = document.getElementById('reportPeriodMonth');
+    if (monthInput) {
+      monthInput.value = state.month;
+      monthInput.addEventListener('change', () => {
+        if (!monthInput.value) return;
+        state.month = monthInput.value;
+        state.period = 'month';
+        if (seg) {
+          seg.querySelectorAll('button[data-period]').forEach(x => {
+            x.classList.toggle('on', x.dataset.period === 'month');
+          });
+        }
+        setLabel(localPeriodLabel(state.period));
+      });
+    }
+    if (!seg) return;
+    seg.querySelectorAll('button[data-period]').forEach(btn => {
+      btn.classList.toggle('on', btn.dataset.period === state.period);
+      btn.addEventListener('click', () => {
+        state.period = btn.dataset.period === 'week' ? 'week' : 'month';
+        seg.querySelectorAll('button[data-period]').forEach(x => {
+          x.classList.toggle('on', x.dataset.period === state.period);
+        });
+        if (monthInput) monthInput.hidden = state.period !== 'month';
+        setLabel(localPeriodLabel(state.period));
+      });
+    });
+    if (monthInput) monthInput.hidden = state.period !== 'month';
+  }
+
   function bind() {
     document.querySelectorAll('.report-card [data-report]').forEach(btn => {
       btn.addEventListener('click', () => exportOne(btn.dataset.report, btn));
@@ -522,8 +576,10 @@
     mounted = true;
     opts = options || {};
     state.period = 'month';
+    state.month = (function () { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })();
     syncPeriodButtons();
     bind();
+    bindPeriodControls();
     const yearSel = document.getElementById('reportProjectionYear');
     if (yearSel && !yearSel.options.length) {
       const y = new Date().getFullYear();
