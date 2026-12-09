@@ -2620,7 +2620,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         </a>
         <a class="sidebar-link" href="#" data-page="acct-finished">
           <i data-lucide="circle-check-big"></i>
-          <span>Finished Accounts</span>
+          <span>Fully Paid Accounts</span>
         </a>
         <a class="sidebar-link" href="#" data-page="acct-cancelled">
           <i data-lucide="circle-x"></i>
@@ -3618,7 +3618,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
 
         <!-- VIEW: SETTINGS -->
         <!-- ============================
-             VIEWS: ACCOUNT STATUS (REMARKS column → Floating / Finished / Cancelled)
+             VIEWS: ACCOUNT STATUS (REMARKS column → Floating / Fully Paid / Cancelled)
              js/account-status.js + php/api_account_status.php
         ============================= -->
         <section class="view" data-view="acct-floating"><div class="table-section" style="padding:18px 20px 22px;"><div id="acctFloating"></div></div></section>
@@ -5952,7 +5952,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       import:        ['Import Accounts', 'Bring existing accounts in from the collection officer workbook'],
       reports:       ['Reports', 'Dues & performance \u2022 Aging of accounts \u2022 Collections'],
       'acct-floating':  ['Floating Accounts', 'Accounts marked ONGOING in the REMARKS column'],
-      'acct-finished':  ['Finished Accounts', 'Accounts marked FINISHED in the REMARKS column'],
+      'acct-finished':  ['Fully Paid Accounts', 'Accounts marked FULLY PAID in the REMARKS column'],
       'acct-cancelled': ['Cancelled Accounts', 'Accounts marked CANCELLED in the REMARKS column'],
       'acct-review':    ['For Review', 'Blank or unrecognized REMARKS • set the status by hand'],
       'acct-upload':    ['Update Account Status', 'Upload an Excel / CSV and sort accounts by their REMARKS'],
@@ -7363,16 +7363,16 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         + '<td>' + inp('email', a.email, 'w-wide', 'email') + '</td>'
         + '<td>' + inp('phone', a.phone, 'w-num', 'tel') + '</td>'
         + '<td style="white-space:nowrap;">' + escapeHtml(a.nextDue || 'Settled') + '<span class="imp-sub">' + escapeHtml(formatPHP(a.nextAmount)) + ' &bull; bal ' + escapeHtml(formatPHP(a.outstanding)) + '</span></td>'
-        + '<td><select data-act="class" title="Floating = still ongoing. Finished / Cancelled accounts leave the Floating Accounts page.">'
+        + '<td><select data-act="class" title="Floating = still ongoing. Fully Paid / Cancelled accounts leave the Floating Accounts page.">'
           + '<option value=""' + (a.accountClass ? '' : ' selected') + ' disabled>Not set</option>'
-          + [['ONGOING', 'Floating'], ['FINISHED', 'Finished'], ['CANCELLED', 'Cancelled']].map(o =>
+          + [['ONGOING', 'Floating'], ['FINISHED', 'Fully Paid'], ['CANCELLED', 'Cancelled']].map(o =>
               '<option value="' + o[0] + '"' + (a.accountClass === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('')
           + '</select></td>'
         + '<td>' + save + '</td>'
         + '</tr>';
     }
 
-    // Set Floating / Finished / Cancelled straight from the review table. It only
+    // Set Floating / Fully Paid / Cancelled straight from the review table. It only
     // changes the account's status (no balance/monthly needed), so it also works
     // for paid accounts that have no monthly amount and on confirmed batches.
     async function impSetAccountClass(sel) {

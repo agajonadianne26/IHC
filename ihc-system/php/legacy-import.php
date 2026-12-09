@@ -208,7 +208,7 @@ function ihc_unverified_import_contract_ids(PDO $pdo): array {
  * Account classification from the Excel REMARKS column (php/api_account_status.php,
  * migration 017). contracts.account_class:
  *   ONGOING   → Floating Accounts
- *   FINISHED  → Finished Accounts
+ *   FINISHED  → Fully Paid Accounts (REMARKS word: FULLY PAID; FINISHED still accepted)
  *   CANCELLED → Cancelled Accounts
  *   REVIEW    → remarks blank / not one of the three words (manual review)
  *   NULL      → never classified yet (also shown under manual review)
@@ -240,5 +240,8 @@ function ihc_ensure_account_class(PDO $pdo): void {
 function ihc_class_from_remarks(string $remarks): ?string {
     $u = strtoupper(trim(preg_replace('/\s+/', ' ', $remarks)));
     $u = rtrim($u, " .!");
+    // "FULLY PAID" is the current word for a finished account (internal value stays FINISHED).
+    // FINISHED is still accepted so older workbooks keep working.
+    if (in_array($u, ['FULLY PAID', 'FULLYPAID', 'FULLY-PAID'], true)) $u = 'FINISHED';
     return in_array($u, ['ONGOING', 'FINISHED', 'CANCELLED'], true) ? $u : null;
 }
