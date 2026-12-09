@@ -7,8 +7,10 @@ does not send a reminder.
 
 `backend/cronJobs.js` retains `runDailyReminders()` and its canonical SOA queue
 for compatibility, but this function is not scheduled automatically and
-`run-reminders.js` does not invoke it. Do not schedule it unless automatic
-reminders are intentionally re-enabled.
+`run-reminders.js` does not invoke it. It now exits immediately unless
+`AUTOMATIC_REMINDERS=true` is set, so an old scheduler entry, an import, or any
+other accidental caller cannot create notification rows for every contract.
+Do not enable it unless automatic reminders are intentionally re-enabled.
 
 The retained queue uses the same `ihc_schedule()` allocator as the Clerk,
 Admin, and Client dashboards, so an installment reminder uses the installment
