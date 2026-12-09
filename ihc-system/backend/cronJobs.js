@@ -85,7 +85,14 @@ async function fetchHoldingExpiringRows(todayStr, channel) {
 }
 
 // Retained for compatibility; it is not registered with an automatic scheduler.
+// It is also disabled unless AUTOMATIC_REMINDERS=true is explicitly set, so a
+// stale Windows Task Scheduler entry (or any other caller) cannot sweep the
+// whole contract table and create notification rows during/after an import.
 async function runDailyReminders() {
+  if (process.env.AUTOMATIC_REMINDERS !== 'true') {
+    console.log('[CRON] Automatic payment reminders are disabled; no notifications were sent or logged. Set AUTOMATIC_REMINDERS=true to opt in.');
+    return { skipped: true, reason: 'automatic reminders disabled' };
+  }
   console.log('[CRON] Running daily payment reminder check...');
 
   try {

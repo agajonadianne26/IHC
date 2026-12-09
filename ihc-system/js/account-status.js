@@ -1,7 +1,7 @@
 /*
  * Account status pages for the clerk dashboard.
  *   Floating Accounts  (ONGOING)
- *   Finished Accounts  (FINISHED)
+ *   Fully Paid Accounts  (REMARKS: FULLY PAID; stored internally as FINISHED)
  *   Cancelled Accounts (CANCELLED)
  *   For Review         (blank / unrecognized REMARKS, or never classified)
  *   Update Account Status — upload an .xlsx/.csv, preview what the REMARKS
@@ -19,7 +19,7 @@
   'use strict';
 
   const PAGE = 25;
-  const LABEL = { ONGOING: 'Floating', FINISHED: 'Finished', CANCELLED: 'Cancelled', REVIEW: 'For review' };
+  const LABEL = { ONGOING: 'Floating', FINISHED: 'Fully Paid', CANCELLED: 'Cancelled', REVIEW: 'For review' };
   const TONE = { ONGOING: 'blue', FINISHED: 'green', CANCELLED: 'red', REVIEW: 'amber' };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -107,8 +107,8 @@
 
   /* ============================ LIST PAGES ============================ */
   const LIST_TEXT = {
-    ONGOING: ['Floating Accounts', 'Accounts whose REMARKS say ONGOING. Finished and Cancelled accounts never appear here.'],
-    FINISHED: ['Finished Accounts', 'Accounts whose REMARKS say FINISHED. Their information and payment history are kept.'],
+    ONGOING: ['Floating Accounts', 'Accounts whose REMARKS say ONGOING. Fully Paid and Cancelled accounts never appear here.'],
+    FINISHED: ['Fully Paid Accounts', 'Accounts whose REMARKS say FULLY PAID. Their information and payment history are kept.'],
     CANCELLED: ['Cancelled Accounts', 'Accounts whose REMARKS say CANCELLED. Their information and payment history are kept.'],
     REVIEW: ['For Review', 'Accounts with blank or unrecognized REMARKS, or never classified yet. Set the status by hand, or fix REMARKS in the Excel and upload it again.']
   };
@@ -159,7 +159,7 @@
           '<td>' + (a.classifiedAt ? fmtDate(a.classifiedAt) + '<small>' + esc(a.source === 'manual' ? 'by hand' : 'from upload') + (a.classifiedBy ? ' · ' + esc(a.classifiedBy) : '') + '</small>' : '—') + '</td>' +
           (status === 'REVIEW'
             ? '<td><div class="as-row-actions"><select class="as-select" data-set="' + a.contractId + '">' +
-                '<option value="">Choose…</option><option value="ONGOING">Ongoing (Floating)</option><option value="FINISHED">Finished</option><option value="CANCELLED">Cancelled</option>' +
+                '<option value="">Choose…</option><option value="ONGOING">Ongoing (Floating)</option><option value="FINISHED">Fully Paid</option><option value="CANCELLED">Cancelled</option>' +
               '</select><button class="as-btn sm" data-save="' + a.contractId + '" type="button">Save</button></div></td>'
             : '') +
         '</tr>'
@@ -250,7 +250,7 @@
       '<div class="nc-card imp-card">' +
         '<div class="nc-card-head"><div class="nc-card-icon"><i data-lucide="file-check-2"></i></div><div>' +
           '<h3>Step 1 · Choose the file</h3>' +
-          '<p>The system reads the <strong>REMARKS</strong> column: ONGOING → Floating Accounts, FINISHED → Finished Accounts, CANCELLED → Cancelled Accounts. Anything else goes to For Review. Nothing is saved until you confirm.</p>' +
+          '<p>The system reads the <strong>REMARKS</strong> column: ONGOING → Floating Accounts, FULLY PAID → Fully Paid Accounts, CANCELLED → Cancelled Accounts. Anything else goes to For Review. Nothing is saved until you confirm.</p>' +
         '</div></div>' +
         '<div class="imp-pad">' +
           '<label class="imp-drop" data-el="drop"><i data-lucide="upload-cloud" style="width:28px;height:28px;"></i>' +
@@ -281,7 +281,7 @@
     const FILTERS = [
       ['all', 'All rows', d => d.summary.rows],
       ['ONGOING', 'Floating (ONGOING)', d => d.summary.ONGOING],
-      ['FINISHED', 'Finished', d => d.summary.FINISHED],
+      ['FINISHED', 'Fully Paid', d => d.summary.FINISHED],
       ['CANCELLED', 'Cancelled', d => d.summary.CANCELLED],
       ['REVIEW', 'For review', d => d.summary.REVIEW],
       ['notFound', 'Not found / skipped', d => d.summary.notFound + d.summary.duplicates]
@@ -371,7 +371,7 @@
         const d = await api(opts.apiBase, { action: 'commit', confirm: true, officerId: opts.officerId, headers: st.parsed.headers, rows: st.parsed.rows, fileName: st.file ? st.file.name : '' });
         const s = d.summary;
         st.data = null; $('file').value = ''; $('dropTitle').textContent = 'Click to choose a file, or drop it here';
-        setStatus('Done — ' + d.applied + ' account(s) updated: ' + s.ONGOING + ' Floating, ' + s.FINISHED + ' Finished, ' + s.CANCELLED + ' Cancelled, ' + s.REVIEW + ' For review (counts include accounts that already matched).', 'ok');
+        setStatus('Done — ' + d.applied + ' account(s) updated: ' + s.ONGOING + ' Floating, ' + s.FINISHED + ' Fully Paid, ' + s.CANCELLED + ' Cancelled, ' + s.REVIEW + ' For review (counts include accounts that already matched).', 'ok');
         if (opts.onDone) opts.onDone();
       } catch (e) {
         setStatus(e.message, 'error');

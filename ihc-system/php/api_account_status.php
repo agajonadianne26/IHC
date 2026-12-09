@@ -10,7 +10,7 @@ require_once __DIR__ . '/legacy-import.php';
  * A clerk uploads a workbook; for each row the REMARKS cell decides where the
  * account belongs:
  *   ONGOING   → Floating Accounts
- *   FINISHED  → Finished Accounts
+ *   FINISHED  → Fully Paid Accounts (REMARKS word: FULLY PAID)
  *   CANCELLED → Cancelled Accounts
  *   anything else / blank → flagged for manual review (REVIEW)
  * Only these exact words count. Payment completion never classifies an
@@ -109,7 +109,7 @@ function as_analyze(PDO $pdo, array $officer, array $headers, array $rows): arra
         'remarks' => (function () use ($H, $rows) {
             // Workbooks can have several "Remarks" columns (e.g. a notes column after Status
             // and the status REMARKS column at the far right). Use the one holding the
-            // ONGOING / FINISHED / CANCELLED words; if none does, the right-most one.
+            // ONGOING / FULLY PAID / CANCELLED words; if none does, the right-most one.
             $cands = [];
             foreach ($H as $i => $h) if ($h === 'REMARKS' || $h === 'REMARK') $cands[] = $i;
             if (!$cands) return null;
@@ -198,7 +198,7 @@ function as_analyze(PDO $pdo, array $officer, array $headers, array $rows): arra
         $detected = ihc_class_from_remarks($remarks);
         $reason = null;
         if ($detected === null) {
-            $reason = $remarks === '' ? 'REMARKS is blank' : 'REMARKS "' . mb_substr($remarks, 0, 60) . '" is not ONGOING, FINISHED or CANCELLED';
+            $reason = $remarks === '' ? 'REMARKS is blank' : 'REMARKS "' . mb_substr($remarks, 0, 60) . '" is not ONGOING, FULLY PAID or CANCELLED';
         }
         $newClass = $detected ?? 'REVIEW';
 
@@ -347,7 +347,7 @@ try {
         $cid = (int)($data['contractId'] ?? 0);
         $status = strtoupper(trim((string)($data['status'] ?? '')));
         $note = mb_substr(trim((string)($data['note'] ?? '')), 0, 200);
-        if (!in_array($status, AS_CLASSES, true)) as_fail('Choose ONGOING, FINISHED or CANCELLED.');
+        if (!in_array($status, AS_CLASSES, true)) as_fail('Choose ONGOING, FULLY PAID or CANCELLED.');
         $st = $pdo->prepare('SELECT id, account_class FROM contracts WHERE id = ? AND officer_id = ?');
         $st->execute([$cid, $officerId]);
         $c = $st->fetch();
