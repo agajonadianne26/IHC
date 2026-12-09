@@ -40,6 +40,7 @@ and SMS.
    ihc-system/backend/migrations/002_...sql
    ...
    ihc-system/backend/migrations/017_account_classification_ihc.sql
+   ihc-system/backend/migrations/018_payment_lookup_indexes_ihc.sql
    ```
 
    The PHP endpoints also self-heal the tables they need (bank rates, holding/reservation fees,

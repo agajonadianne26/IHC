@@ -52,23 +52,64 @@ $stmt->execute([$officerId]);
 $clients = $stmt->fetchAll(PDO::FETCH_ASSOC); // FETCH_ASSOC keeps the array clean
 
 // payments.contract_id stores prefixed codes ('CON-19', sometimes a bare '7'
-// or 'IHC-14'), so fold the rows onto integer contract ids in PHP — never
-// with a SQL JOIN against contracts (mixed collations blow up at runtime;
-// see AGENTS.md). Ordering by date keeps the chronological allocation in
-// installment-schedule.php deterministic.
+// or 'IHC-14'), so query those variants for this clerk's contracts and fold
+// the rows onto integer ids in PHP. Never JOIN payments to contracts here:
+// their mixed collations can fail at runtime (see AGENTS.md).
+$paymentContractCodes = [];
+foreach ($clients as $client) {
+    $contractId = (string)(int)$client['id'];
+    $paymentContractCodes[] = 'CON-' . $contractId;
+    $paymentContractCodes[] = $contractId;
+    $paymentContractCodes[] = 'IHC-' . $contractId;
+}
+
+$payments = [];
+if ($paymentContractCodes) {
+    $placeholders = implode(',', array_fill(0, count($paymentContractCodes), '?'));
+    $paymentsStmt = $pdo->prepare(
+        'SELECT id, contract_id, amount, date_collected, or_number, payment_method, installment_kind, installment_no
+         FROM payments
+         WHERE contract_id IN (' . $placeholders . ')
+         ORDER BY date_collected, id'
+    );
+    $paymentsStmt->execute($paymentContractCodes);
+    $payments = $paymentsStmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
 $principalByPayment = [];
 $allocationTargetByPayment = [];
 try {
-    foreach ($pdo->query('SELECT payment_id, SUM(principal_amount) AS principal_amount FROM payment_allocations GROUP BY payment_id') as $allocation) {
-        $principalByPayment[(int)$allocation['payment_id']] = (float)$allocation['principal_amount'];
-    }
-    foreach ($pdo->query('SELECT payment_id, installment_kind, installment_no FROM payment_allocations ORDER BY id') as $allocation) {
-        $paymentId = (int)$allocation['payment_id'];
-        if (!isset($allocationTargetByPayment[$paymentId])) {
-            $allocationTargetByPayment[$paymentId] = [
-                'kind' => (string)$allocation['installment_kind'],
-                'no' => $allocation['installment_no'],
-            ];
+    if ($payments) {
+        $paymentIds = array_map(static function (array $payment): int {
+            return (int)$payment['id'];
+        }, $payments);
+        $placeholders = implode(',', array_fill(0, count($paymentIds), '?'));
+        $principalStmt = $pdo->prepare(
+            'SELECT payment_id, SUM(principal_amount) AS principal_amount
+             FROM payment_allocations
+             WHERE payment_id IN (' . $placeholders . ')
+             GROUP BY payment_id'
+        );
+        $principalStmt->execute($paymentIds);
+        foreach ($principalStmt as $allocation) {
+            $principalByPayment[(int)$allocation['payment_id']] = (float)$allocation['principal_amount'];
+        }
+
+        $allocationTargetsStmt = $pdo->prepare(
+            'SELECT payment_id, installment_kind, installment_no
+             FROM payment_allocations
+             WHERE payment_id IN (' . $placeholders . ')
+             ORDER BY id'
+        );
+        $allocationTargetsStmt->execute($paymentIds);
+        foreach ($allocationTargetsStmt as $allocation) {
+            $paymentId = (int)$allocation['payment_id'];
+            if (!isset($allocationTargetByPayment[$paymentId])) {
+                $allocationTargetByPayment[$paymentId] = [
+                    'kind' => (string)$allocation['installment_kind'],
+                    'no' => $allocation['installment_no'],
+                ];
+            }
         }
     }
 } catch (Throwable $e) {
@@ -77,7 +118,7 @@ try {
 }
 $paidByContract = [];   // contract id => chronological payment rows
 $latestPaymentByContract = [];
-foreach ($pdo->query('SELECT id, contract_id, amount, date_collected, or_number, payment_method, installment_kind, installment_no FROM payments ORDER BY date_collected, id') as $p) {
+foreach ($payments as $p) {
     if (!preg_match('/(\d+)\s*$/', (string)$p['contract_id'], $m)) continue;
     $contractKey = (int)$m[1];
     $paidByContract[$contractKey][] = [

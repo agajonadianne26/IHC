@@ -978,7 +978,9 @@ ALTER TABLE `password_reset_requests`
 -- Indexes for table `payments`
 --
 ALTER TABLE `payments`
-  ADD PRIMARY KEY (`id`);
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_payments_contract_id` (`contract_id`),
+  ADD KEY `idx_payments_posted_by` (`posted_by`);
 
 --
 -- Indexes for table `payment_allocations`
