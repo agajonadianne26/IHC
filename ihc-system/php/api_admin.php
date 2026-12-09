@@ -608,6 +608,8 @@ try {
         // Account keys used to count an account once, however many rows or
         // workbook months contribute to it.
         $balanceKeys = [];        // global: accounts with an unpaid balance
+        $allAcctKeys = [];     // lahat ng accounts
+        $clerkAcctKeys = [];   // accounts bawat clerk
         $clerkBalanceKeys = [];   // per clerk
         $viewKeys = [];           // global: accounts listed in the table
         $clerkViewKeys = [];      // per clerk
@@ -691,6 +693,8 @@ try {
                     'stillUnpaidCount' => 0, 'unpaidAccountCount' => 0];
             }
             $k = &$clerks[$clerkKey];
+            $allAcctKeys['C:' . $cid] = true;
+            $clerkAcctKeys[$clerkKey]['C:' . $cid] = true;
 
             // Excel-style due / arrears / collected for this contract.
             $allPays = $paysByContract[$cid] ?? [];
@@ -990,11 +994,13 @@ try {
         // unpaidAccountCount = unique accounts listed in the table.
         $totals['stillUnpaidCount'] = count($balanceKeys);
         $totals['unpaidAccountCount'] = count($viewKeys);
+        $totals['accountCount'] = count($allAcctKeys);
         foreach ($clerkList as $i => $cl) {
-            $ck = (string)$cl['officerId'] !== '' ? (string)$cl['officerId'] : '—';
-            $clerkList[$i]['stillUnpaidCount'] = count($clerkBalanceKeys[$ck] ?? []);
-            $clerkList[$i]['unpaidAccountCount'] = count($clerkViewKeys[$ck] ?? []);
-        }
+    $ck = (string)$cl['officerId'] !== '' ? (string)$cl['officerId'] : '—';
+    $clerkList[$i]['accountCount'] = count($clerkAcctKeys[$ck] ?? []);
+    $clerkList[$i]['stillUnpaidCount'] = count($clerkBalanceKeys[$ck] ?? []);
+    $clerkList[$i]['unpaidAccountCount'] = count($clerkViewKeys[$ck] ?? []);
+}
 
         // The accounts behind the "Still unpaid" money: one row per account,
         // biggest balance first. This is what the card's modal lists.

@@ -758,9 +758,8 @@ const state = {
           '</div>' +
         '</div>' +
         '<div class="dues-bar">' +
-  (o.officerId
-    ? '<input type="month" data-el="month" aria-label="Filter by month" title="Select month">' +
-      '<input type="date" data-el="date" aria-label="Filter by date" title="Select exact date">'
+   (o.officerId
+    ? '<input type="date" data-el="date" aria-label="Filter by date" title="Select date">'
     : '') +
   (o.showClerks ? '<select data-el="officer" aria-label="Clerk"><option value="">All clerks</option></select>' : '') +
           '<select data-el="phase" aria-label="Property phase"><option value="">All phases</option></select>' +
@@ -771,7 +770,7 @@ const state = {
         '<div class="dues-kpis" data-el="kpis"></div>' +
         '<div class="dues-note" data-el="note" hidden></div>' +
         '<div class="dues-scope" data-el="scope" hidden></div>' +
-        (o.showClerks ? '<div><div class="dues-sec-head"><p class="dues-h">Collection performance per clerk</p><span data-el="clerksSub"></span></div><div class="dues-scroll"><table class="dues-table" style="min-width:1080px;"><thead><tr><th>Clerk</th><th class="num">Actual due</th><th class="num">Arrears</th><th class="num">Total due</th><th class="num">Collected</th><th>Collection rate</th><th class="num">Still unpaid</th><th class="num">Projected Annual Collections</th><th class="num">Floating accounts</th></tr></thead><tbody data-el="clerks"></tbody></table></div></div>' : '') +
+        (o.showClerks ? '<div><div class="dues-sec-head"><p class="dues-h">Collection performance per clerk</p><span data-el="clerksSub"></span></div><div class="dues-scroll"><table class="dues-table" style="min-width:1080px;"><thead><tr><th>Clerk</th><th class="num">Accounts</th><th class="num">Actual due</th><th class="num">Arrears</th><th class="num">Total due</th><th class="num">Collected</th><th>Collection rate</th><th class="num">Still unpaid</th><th class="num">Projected Annual Collections</th><th class="num">Floating accounts</th></tr></thead><tbody data-el="clerks"></tbody></table></div></div>' : '') +
         '<div><div class="dues-sec-head"><p class="dues-h" data-el="listTitle">Clients due</p><span data-el="listSub"></span></div><div class="dues-scroll"><table class="dues-table"><thead><tr>' +
           '<th>Due date</th><th>Client</th><th>Property</th><th>Installment</th><th class="num">Amount due</th><th>Status</th><th>Payment performance</th>' +
           (o.showClerks ? '<th>Clerk</th>' : '') +
@@ -822,6 +821,7 @@ const state = {
     sub: unpaidSub, action: 'unpaid' },
   { k: '#0ea5e9', label: 'Projected Annual Collections', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • annual projection', action: 'expected' },
   { k: '#64748b', label: 'Floating accounts', amount: php(t.needsMonthlyBalance || 0), sub: (t.needsMonthlyCount || 0) + ' account(s) • no monthly yet, not in dues', action: 'floating' },
+    { k: '#14b8a6', label: 'Total accounts', amount: String(t.accountCount || 0), sub: o.showClerks ? (d.clerks.length + ' clerk(s) • click to see per clerk') : 'accounts in this view', action: o.showClerks ? 'clerks' : '' },
 ].map(c =>
   '<div class="dues-kpi" style="--k:' + c.k + ';"' + (c.action ? ' data-card="' + c.action + '" role="button" tabindex="0" aria-label="Show the accounts behind ' + esc(c.label) + '"' : '') + '>' +
     '<small>' + esc(c.label) + (c.tag ? '<em>' + esc(c.tag) + '</em>' : '') + '</small>' +
@@ -868,6 +868,7 @@ const state = {
         $('clerks').innerHTML = d.clerks.length ? d.clerks.map(c => {
           const r = c.collectedRate;
           return '<tr><td><strong>' + esc(c.name) + '</strong></td>' +
+                      '<td class="num"><strong>' + (c.accountCount || 0) + '</strong></td>' +
             '<td class="num">' + php(c.actualDue || 0) + '</td>' +
             '<td class="num">' + php(c.arrears || 0) + '</td>' +
             '<td class="num"><strong>' + php(c.totalDue || 0) + '</strong></td>' +
@@ -876,7 +877,7 @@ const state = {
             '<td class="num">' + php(c.stillUnpaid || 0) + '<span class="dues-sub">' + (c.stillUnpaidCount || 0) + ' acct.</span></td>' +
             '<td class="num">' + php(c.expectedAmount || 0) + '<span class="dues-sub">' + (c.expectedCount || 0) + ' acct.</span></td>' +
             '<td class="num">' + php(c.needsMonthlyBalance || 0) + '<span class="dues-sub">' + (c.needsMonthlyCount || 0) + ' acct.</span></td></tr>';
-        }).join('') : '<tr><td colspan="9" class="dues-empty">No dues in this period.</td></tr>';
+        }).join('') + '<tr style="font-weight:700;"><td>TOTAL</td><td class="num">' + (t.accountCount || 0) + '</td><td class="num">' + php(t.actualDue || 0) + '</td><td class="num">' + php(t.arrears || 0) + '</td><td class="num">' + php(t.totalDue || 0) + '</td><td class="num">' + php(t.collected || 0) + '</td><td>' + (t.collectedRate == null ? '—' : t.collectedRate + '%') + '</td><td class="num">' + php(t.stillUnpaid || 0) + '</td><td class="num">' + php(t.expectedAmount || 0) + '</td><td class="num">' + php(t.needsMonthlyBalance || 0) + '</td></tr>' : '<tr><td colspan="10" class="dues-empty">No dues in this period.</td></tr>';
       }
 
       const all = filteredRows();
@@ -1025,52 +1026,14 @@ if (state.q) qs.set('q', state.q);
       downloadCsv('dues' + who + '_' + d.period.from + '_to_' + d.period.to + (inc ? '_incl-overdue' : '') + '.csv', L);
     }
 
-   // Month filter — Clerk Report only
-if (o.officerId) {
-    $('month').addEventListener('change', (e) => {
-        if (!e.target.value) return;
-
-        $('reportYear').value = 'other';
-        state.month = e.target.value;
-        state.selectedDate = '';
-        state.from = '';
-        state.to = '';
-        state.period = 'month';
-
-        $('date').value = '';
-        state.page = 1;
-        refresh();
-    });
-
-    // Exact date filter — Clerk Report only
-    $('date').addEventListener('change', (e) => {
-        $('reportYear').value = 'other';
-        state.selectedDate = e.target.value;
-
-        if (state.selectedDate) {
-            state.period = 'custom';
-            state.from = state.selectedDate;
-            state.to = state.selectedDate;
-        } else {
-            state.period = 'month';
-            state.from = '';
-            state.to = '';
-        }
-
-        state.page = 1;
-        refresh();
-    });
-}
+  
 
 $('reportYear').addEventListener('change', (e) => {
   const value = e.target.value;
   state.selectedDate = '';
   state.from = '';
   state.to = '';
-  if (o.officerId) {
-    $('month').value = '';
-    $('date').value = '';
-  }
+    if (o.officerId) $('date').value = '';
   if (value === 'week') {
     state.period = 'week';
   } else if (/^(2024|2025|2026|2027)$/.test(value)) {
@@ -1101,6 +1064,7 @@ $('overdue').addEventListener('change', (e) => {
         $('refresh').addEventListener('click', refresh);
     // Every KPI card opens the accounts behind its money.
     const openCard = (card) => {
+            if (card.dataset.card === 'clerks') { const tb = $('clerks'); if (tb) tb.closest('.dues-scroll').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       const d = state.data;
       if (!d) return;
       openCardModal(card.dataset.card, d);
