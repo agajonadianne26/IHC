@@ -6913,6 +6913,8 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
        can call loadImportIncomplete() during start-up.
     ========================================== */
     const impState = { payload: null, data: null, rows: {}, filter: 'all', busy: false };
+    // A skipped-row "Review / Edit" fix waiting for the clerk to re-pick the workbook.
+    var impPendingFix = null;
 
     function impApi(body) {
       return fetch(API_BASE + '/php/api_import.php', {
@@ -6988,7 +6990,9 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       if (!impState.rows[r.n]) impState.rows[r.n] = {
         include: r.level !== 'error' && !impUnchanged(r),
         email: r.email || '', phone: r.phone || '', // workbook values; clerk can correct them
-        balance: '', monthly: '', firstDue: ''
+        balance: '', monthly: '', firstDue: '',
+        // Set by the skipped-row Review / Edit editor; sent as overrides.
+        name: '', property: '', allowDuplicate: false, accountClass: ''
       };
       return impState.rows[r.n];
     }
@@ -7001,7 +7005,9 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         out[r.n] = {
           include: r.level !== 'error' && st.include,
           email: st.email, phone: st.phone.trim(),
-          balance: st.balance, monthly: st.monthly, firstDue: st.firstDue
+          balance: st.balance, monthly: st.monthly, firstDue: st.firstDue,
+          name: st.name || '', property: st.property || '', allowDuplicate: !!st.allowDuplicate,
+          accountClass: st.accountClass || ''
         };
       });
       return out;
@@ -7286,10 +7292,36 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       sub.className = 'imp-skipped-row';
       sub.innerHTML = '<td colspan="7" style="background:#f8fafc;">'
         + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;"><strong style="font-size:12px;">Rows of yours in this file that were NOT imported</strong>'
-        + '<button type="button" class="imp-btn-sm" data-act="skipped-csv" data-id="' + batchId + '">Download CSV</button></div>'
-        + '<p style="font-size:11.5px;color:var(--text-secondary);margin:0 0 8px;">To bring them in: upload the same file again, set the filter to <strong>Fixable here</strong> or <strong>Not yet in the system</strong>, enter the missing amounts, Recheck, then Import. Rows already in the system are skipped automatically.</p>'
+        + '<div class="imp-actions"><button type="button" class="imp-btn-sm" data-act="skipped-review" data-id="' + batchId + '">Review / Edit</button>'
+        + '<button type="button" class="imp-btn-sm" data-act="skipped-csv" data-id="' + batchId + '">Download CSV</button></div></div>'
+        + '<p style="font-size:11.5px;color:var(--text-secondary);margin:0 0 8px;">Use <strong>Review / Edit</strong> to review all these rows in one panel: supply a buyer name / property, set the account status, or allow a deliberate duplicate, then choose the same workbook to bring them in. Rows already in the system are skipped automatically.</p>'
         + '<div class="table-scroll"><table class="data-table imp-table" style="min-width:820px;"><thead><tr><th>Row</th><th>Code</th><th>Buyer</th><th>Status</th><th>AR balance</th><th>Why not imported</th></tr></thead><tbody>' + rows + '</tbody></table></div></td>';
       tr.after(sub);
+    }
+
+    // Save button in the review panel when it is showing skipped rows: reuse
+    // the same inline fields and Save UX as an imported account, but queue the
+    // edits for the re-upload instead of calling update_account.
+    function impQueueSkippedFixFromRow(tr, get) {
+      const n = Number(tr.dataset.skip);
+      const b = impBatchList.find(x => x.batchId === impReview.batchId);
+      const s = b && b.skipped ? b.skipped.find(x => Number(x.n) === n) : null;
+      const name = get('clientName');
+      const balance = get('balance');
+      if (!name) { showToast('Enter a buyer name for this row first.', 'info'); return; }
+      if (!balance || !(parseFloat(balance) > 0)) { showToast('Enter a positive AR balance for this row.', 'info'); return; }
+      impPendingFix = {
+        n: n,
+        fields: {
+          name: name, property: get('project'), balance: balance,
+          monthly: get('monthly'), firstDue: get('firstDue'),
+          allowDuplicate: !!s && /duplicate/i.test(s.reason || ''),
+          accountClass: get('accountClass')
+        }
+      };
+      impSetStatus('Row ' + n + ' queued. Choose the same workbook to apply your edits…');
+      const fileEl = document.getElementById('impFile');
+      if (fileEl) fileEl.click();
     }
 
     function impSkippedCsv(batchId) {
@@ -7354,18 +7386,36 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       }).join('');
     }
 
-    async function impOpenReview(batchId) {
+    async function impOpenReview(batchId, mode) {
       if (!batchId) return;
       const panel = document.getElementById('impReview');
-      try {
-        const res = await impApi({ action: 'batch_accounts', batchId });
-        impReview = { batchId, status: res.batch.status, accounts: res.accounts || [] };
-      } catch (err) {
-        showToast(escapeHtml(err.message), 'info');
-        return;
+      if (mode === 'skipped') {
+        // Same panel/Save UX as an imported account, but the rows are the
+        // batch's skipped Excel rows. Saving queues a fix for the re-upload.
+        const b = impBatchList.find(x => x.batchId === batchId);
+        const skipped = (b && b.skipped) || [];
+        impReview = {
+          batchId, status: 'FOR_VERIFICATION', mode: 'skipped',
+          accounts: skipped.map(s => ({
+            skipN: s.n, skipped: true, reason: s.reason || '', legacyCode: s.legacyCode || '',
+            clientName: s.clientName || '', project: s.propertyAddress || '', phase: '', block: '', lot: '',
+            balance: s.balance != null ? Number(s.balance).toFixed(2) : '',
+            monthly: '', firstDue: '', email: '', phone: '', needsMonthly: false,
+            payment: null, accountClass: '', nextDue: '', nextAmount: 0, outstanding: 0, terms: ''
+          }))
+        };
+      } else {
+        try {
+          const res = await impApi({ action: 'batch_accounts', batchId });
+          impReview = { batchId, status: res.batch.status, mode: 'accounts', accounts: res.accounts || [] };
+        } catch (err) {
+          showToast(escapeHtml(err.message), 'info');
+          return;
+        }
       }
       document.getElementById('impReviewSearch').value = '';
       impReview.needsOnly = false;
+      document.getElementById('impReviewNeedsMonthly').hidden = mode === 'skipped';
       panel.hidden = false;
       impRenderReview();
       panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -7378,8 +7428,9 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         : escapeHtml(v == null || v === '' ? '—' : v);
       const money = (v) => v === '' || v == null ? '' : Number(v).toFixed(2);
       const save = editable ? '<button type="button" class="imp-btn-sm ok" data-act="save">Save</button>' : '';
-      return '<tr data-id="' + a.contractId + '">'
-        + '<td><span class="contract-id">CON-' + a.contractId + '</span><span class="imp-sub">' + escapeHtml(a.legacyCode || '') + '</span></td>'
+      const skipped = !!a.skipped;
+      return '<tr data-id="' + a.contractId + '"' + (skipped ? ' data-skip="' + a.skipN + '"' : '') + '>'
+        + '<td><span class="contract-id">' + (skipped ? 'ROW ' + a.skipN : 'CON-' + a.contractId) + '</span><span class="imp-sub">' + escapeHtml(a.legacyCode || '') + '</span></td>'
         + '<td>' + inp('clientName', a.clientName, 'w-name') + '</td>'
         + '<td>' + inp('project', a.project, 'w-wide') + '</td>'
         + '<td>' + inp('phase', a.phase) + '</td>'
@@ -7395,12 +7446,18 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         + '<td>' + inp('payOr', p.orNumber) + '</td>'
         + '<td>' + inp('email', a.email, 'w-wide', 'email') + '</td>'
         + '<td>' + inp('phone', a.phone, 'w-num', 'tel') + '</td>'
-        + '<td style="white-space:nowrap;">' + escapeHtml(a.nextDue || 'Settled') + '<span class="imp-sub">' + escapeHtml(formatPHP(a.nextAmount)) + ' &bull; bal ' + escapeHtml(formatPHP(a.outstanding)) + '</span></td>'
-        + '<td><select data-act="class" title="Floating = still ongoing. Fully Paid / Cancelled accounts leave the Floating Accounts page.">'
-          + '<option value=""' + (a.accountClass ? '' : ' selected') + ' disabled>Not set</option>'
-          + [['ONGOING', 'Floating'], ['FINISHED', 'Fully Paid'], ['CANCELLED', 'Cancelled']].map(o =>
-              '<option value="' + o[0] + '"' + (a.accountClass === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('')
-          + '</select></td>'
+        + '<td style="white-space:nowrap;">' + (skipped ? '—' : escapeHtml(a.nextDue || 'Settled') + '<span class="imp-sub">' + escapeHtml(formatPHP(a.nextAmount)) + ' &bull; bal ' + escapeHtml(formatPHP(a.outstanding)) + '</span>') + '</td>'
+        + (skipped
+            ? '<td><select data-f="accountClass" title="Account status stamped on the account created from this row">'
+              + '<option value="">Choose…</option>'
+              + [['ONGOING', 'Floating'], ['FINISHED', 'Fully Paid'], ['CANCELLED', 'Cancelled'], ['REVIEW', 'For review']].map(o =>
+                  '<option value="' + o[0] + '"' + (a.accountClass === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('')
+              + '</select><div class="imp-notes"><div class="e">' + escapeHtml(a.reason) + '</div></div></td>'
+            : '<td><select data-act="class" title="Floating = still ongoing. Fully Paid / Cancelled accounts leave the Floating Accounts page.">'
+              + '<option value=""' + (a.accountClass ? '' : ' selected') + ' disabled>Not set</option>'
+              + [['ONGOING', 'Floating'], ['FINISHED', 'Fully Paid'], ['CANCELLED', 'Cancelled']].map(o =>
+                  '<option value="' + o[0] + '"' + (a.accountClass === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('')
+              + '</select></td>')
         + '<td>' + save + '</td>'
         + '</tr>';
     }
@@ -7458,13 +7515,19 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         : '<tr><td colspan="17" style="text-align:center;padding:18px;color:var(--text-muted);">'
           + (onlyNeeds ? 'No account here still needs a monthly amount.' : 'No accounts match.') + '</td></tr>';
       const title = document.getElementById('impReviewTitle');
-      title.textContent = 'Batch #' + impReview.batchId + ' — ' + impReview.accounts.length + ' account(s)'
-        + (nNeeds ? ' • ' + nNeeds + ' still need a monthly amount' : '')
-        + (batchEditable ? ' • edit a row, then Save it' : ' • confirmed (read-only except “needs monthly”)');
+      if (impReview.mode === 'skipped') {
+        title.textContent = 'Batch #' + impReview.batchId + ' — ' + impReview.accounts.length + ' row(s) not imported'
+          + ' • edit, then Save to queue the fix';
+      } else {
+        title.textContent = 'Batch #' + impReview.batchId + ' — ' + impReview.accounts.length + ' account(s)'
+          + (nNeeds ? ' • ' + nNeeds + ' still need a monthly amount' : '')
+          + (batchEditable ? ' • edit a row, then Save it' : ' • confirmed (read-only except “needs monthly”)');
+      }
     }
 
     async function impSaveReviewRow(tr) {
       const get = (f) => { const el = tr.querySelector('[data-f="' + f + '"]'); return el ? el.value.trim() : ''; };
+      if (tr.dataset.skip) { impQueueSkippedFixFromRow(tr, get); return; }
       const email = get('email'), phone = get('phone');
       if (!impEmailOk(email) || !impPhoneOk(phone)) { showToast('Check the email and cellphone (09XXXXXXXXX).', 'info'); return; }
       const fields = {
@@ -7530,7 +7593,31 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
           const book = await impReadWorkbook(file);
           impSetStatus('Checking ' + book.rows.length + ' row(s) from sheet "' + book.sheet + '"…');
           impState.payload = { headers: book.headers, rows: book.rows };
-          const data = await impApi(Object.assign({ action: 'preview' }, impState.payload));
+          let data = await impApi(Object.assign({ action: 'preview' }, impState.payload));
+          if (impPendingFix) {
+            const fix = impPendingFix;
+            impPendingFix = null;
+            const target = data.rows.find(x => x.n === fix.n);
+            if (!target) { impSetStatus('Row ' + fix.n + ' is not in this workbook — nothing was changed.', true); return; }
+            // Select only the reviewed row, re-run the server analysis with its
+            // overrides, then leave it ready for the normal Reconcile/Import step.
+            data.rows.forEach(r => { impRowState(r).include = false; });
+            Object.assign(impRowState(target), fix.fields, { include: true });
+            data = await impApi(Object.assign({ action: 'preview' }, impState.payload, { overrides: impOverrides() }));
+            impState.data = data;
+            impState.rows = {};
+            data.rows.forEach(r => { impRowState(r).include = false; });
+            const fixed = data.rows.find(x => x.n === fix.n);
+            if (fixed) Object.assign(impRowState(fixed), fix.fields, { include: true });
+            document.getElementById('impCutoffLabel').textContent = '— opening balance as of ' + data.cutoff.label;
+            document.getElementById('impPreview').hidden = false;
+            document.getElementById('impCheckAll').checked = false;
+            impResetReconciled();
+            impRenderSummary();
+            impRenderRows();
+            impSetStatus(file.name + ' — row ' + fix.n + ' prepared with your edits. Tick “These totals match my Excel”, then Import.');
+            return;
+          }
           impSetStatus(file.name + ' — ' + data.rows.length + ' account row(s) found.');
           impShowPreview(data);
         } catch (err) {
@@ -7589,7 +7676,10 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
 
       document.getElementById('impBatchBody').addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-act]');
-        if (btn) impBatchAction(btn.dataset.act, Number(btn.dataset.id));
+        if (!btn) return;
+        const act = btn.dataset.act;
+        if (act === 'skipped-review') { impOpenReview(Number(btn.dataset.id), 'skipped'); return; }
+        impBatchAction(act, Number(btn.dataset.id));
       });
       document.getElementById('impReviewBody').addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-act="save"]');

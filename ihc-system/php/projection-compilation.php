@@ -3,10 +3,11 @@
  * Yearly projection compilation for imported accounts.
  *
  * GET ?year=YYYY[&officerId=<id>] → an .xlsx attachment that replicates
- * docs/yearly_template.xlsx exactly (sheet name, embedded styles, column
+ * docs/yearly_template_updated.xlsx (sheet name, embedded styles, column
  * widths, frozen/filtered view, row 1 totals, row 2 title, row 3 spacer,
- * JAN..DEC headers in row 4, data from row 5) but filled from
- * contracts.legacy_projection — one row per imported account.
+ * "buyers code" + JAN..DEC headers in row 4, data from row 5) but filled from
+ * contracts.legacy_projection — one row per imported account. Buyer code is
+ * in column A, JAN..DEC in B..M (no CONT PAYT / REMARKS columns).
  *
  * Uses the same pure-PHP store-only ZIP writer as download-template.php —
  * XAMPP has no php_zip extension.
@@ -16,9 +17,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/db-config.php';
 require_once __DIR__ . '/legacy-import.php';
 
-// gzipped copies of yearly_template.xlsx's styles.xml and <cols> block.
-const PC_STYLES_B64 = 'eNrNWVuPmzgUfl9p/wOi0qpdrQfbGAJpkikkQarUHVWaWWkfKo0IcTJWuWSNM01a9b+vDUkgM7k3aUc8gO1zvvOdi40NretZEmuPlOcsS9s6uoK6RtMoG7J03Nb/uQuAo2u5CNNhGGcpbetzmuvXnd9/a+ViHtPbB0qFJiHSvK0/CDFpGkYePdAkzK+yCU3lyCjjSShkk4+NfMJpOMyVUhIbGELbSEKW6iVCM4kOAUlC/nk6AVGWTELBBixmYl5g6VoSNd+P04yHg1hSnSESRtoM2RxrM740UvQ+s5OwiGd5NhJXEtfIRiMW0ed0XcM1wqhCksinISHLgHjN9xk/EYkYnD4ylT6900qnSZCIXIuyaSraurnq0srb+2FbJ6aulfHsZkMZpnvwp/bqr1ev4BWE9+Dtp/WmGv3jv2km3oLydn1d9L67B7qxAR3Z5CzwW8CtJ+Cva2hv3qrmp9fLjk9lx1N41fvu/o0yYCzi1WmNsrQKmyuToqqk+TnNvqSBGpK29VKq08q/ao9hLHugwoiyOOOakCmjSkjRDhNaSnichbF2E3KefVEjozBh8bwcwwWBEvEJLtqH2w1jNuBsI2RRPQu5hMnJsN3OpfjDy/IfGJfzYQ2bXBAbnrtSWDqkMyoniXN4rHek7wm1XerFTc0hFserOWTpZUenJVdpQXkayIa2eL6bT2QwU/lCKWEKuT3SYx7OEbYOV8izmA0Vi3G3CBAfD9p6EEDow6BwcbBtwKhh/qA1BQvXrK3yZJMz23ru2SG2ipvM3iDjQ7kNWObP0ZddnVZMR0KqczZ+UHeRTZSNTAj5Wuq0hiwcZ2kYKwNLjbqmVuwU2rp4YOoVFa1TXobHUKJrNg7Uk5JHkDF+nokDwQvZy7E5NfqrDB8IUAofm4BLWzk6B5cidHwafkL5nMHHxYNcPyIax7cK79/RahGxJepsVNvAQbV9S1ePcuVZPJYwZcPYrmQerFTuckstvFVLCyeTeK52eLWWFK1afiFdtb2YjdOE1hU+8kzQSBQHqN1E0Esh0viZRDqtcCmiTpqCRWoHEckmLTd3s9ETqot9/q8JmlGv5LKuayWN8Uk1rc1G++uU7FPHay6j506htWA/ZJx9laL7wl3nYFUccJ0D2s2hDDt6Eva9DA8rh0P44RfOz3zh/MgL52e9cH72C+FHtvBrXITfhhXmOWftCw8nd3QmFufn3Q7AYxdB45xgm6Jx1vUV/xgjY9eb0tmHbR2V+12Bdc4R2O2mNr9TzS3v1N0hqmHZFRbZjXVKORw2WY/bLuzLPjmispYO3EyTAeVB8Rm15uRB9XbGybUL2jwz9Akx3xKlA8jjX7XoGIu9au0wtnYUW/Vq6uteW+9mSRJq9Z3TjDenTD5+s2ADdvuOA0y/QQCBvgUcFPQAbqhvTLDbtU30vfj4uBlTXlZx4dplrrVwZdmqWXa9RtdzGh4Igp4FCEIu8InVA30Ecd/ze7ZtOTstkxowqQH7nolM34cA9WwfENxAwDMVcMNxcLff9Uy3twOY2IUHdunF0oBZMwCR4yMZGWC6dkPGzHaAHxAMHOx7Tt9rBDhwNxq4UUUW1wpwMGWxYOnqxLBZQSOwIoJqRLyejV0inYQQ29JTzwde3wuA7za6uO8Ekmfwff2oI2tmOKtOOYVVoX6jrVeR5Dako3Aai7vVYFuvnv+mQzZN8ErqI3vMxEKqev6gvlkgW9mQu4IPuSju2pQzSb7vN9xeP5Bhg74DiEkt4Fp+D1ik6/d6gQsx7H6v/cz7gV95xf83OZERaeaxlOILZxfkb6u+tl5rlPSL+Enade4utqFnIQgCEyJA7NABjm1aILAQ7tnE71uBVeNunfjLDxoIVeStpmAJjVlK1+nf1XtlkmRzhxPGMhNG9WO38z/Tv58j';
-const PC_COLS_B64 = 'eNqV0k0KgzAQBeCrhBwgOvnRCLbX6LrYRYWmLrTU41dkUt+iZOgmCYGPPOalH6bHfO63VaXxedKkVbqu+/4eb8t9O3nTBq2G17xM6cJ3ugJj2djDkCFbRo6RO5AzZeKZeMwWhXCBUYBwRdAwaDGY9EpkFDGaE1DHqMO5lQnVuZ/6nyHQt1boSCC5IIKGrBQvV0TQUfMbVfvP+wBeAbxZ';
+// gzipped copies of yearly_template_updated.xlsx's styles.xml and <cols> block.
+const PC_STYLES_B64 = 'eJzlWVuPmzgUfl9p/wOi0qpdrQcbDCFpkikkQarUrSp1VtqHSiNCnIxVLlnjzCRd9b+vDUkwmdw7mY604gFsH3/nOxebY2hfz5NYuycsp1na0dEV1DWSRtmIppOO/tdNAFxdy3mYjsI4S0lHX5Bcv+7++ks754uYfL4jhGsCIs07+h3n05Zh5NEdScL8KpuSVIyMM5aEXDTZxMinjISjXE5KYsOE0DGSkKZ6idBKomNAkpB9nU1BlCXTkNMhjSlfFFi6lkSt95M0Y+EwFlTnCIeRNkcOM7U5Wykpeh/pSWjEsjwb8yuBa2TjMY3IY7pNo2mEUYUkkM9DQrYBzZrtc3YmEjYYuacyfHq3nc6SIOG5FmWzlHd0a92llbf3o46OLV0r/dnLRsJNt+B37dUfr17BKwhvwdsv9aYc/e2fWcbfgvJ2fV30vrsFurEFHTn4SeB3gNsb4K8VtDdvZfPL61XHl7JjE172vrt9IxUYS3912+MsrdzWFEGRWdL6mmYPaSCHhG69lOq282/afRiLHigxoizOmMZFyIgUkrTDhJQSHqNhrH0MGcse5Mg4TGi8KMfMgkCJuIGLDuH2wpgOGd0KWWTPUi6hYjHs1nMp/gdxf4z/0LicDTVsfPn40nRE5kSktnu8h/Y4fYPaifY+9uU20CPsLW5yVdE4Xq8qWy87um2xb3PC0kA0tOXzzWIq1KXiFVPCFHIHpCcsXCDTPn5CnsV0JFlMeoWRbDLs6EEAoQ+DwtLhrgFDwfxBbRIW1rStc8DBT6zLtbEH8RbLqoGt2oqbiN8wYyNRGlT74qqr247JmIvpjE7u5J1nU6kl41y8qrrtEQ0nWRrGUsFqhjpTK6qHjs7vqHxtRXWvrxxkSNGajiPnCckTyBjPp+JI8EL2cmzO9f46wkcClMKnBuDSWk6OwaUInR6GZ0if/4ONO5bI8kHsexGJ488S9e/xevNzBPZ8rBSjUJai6fpR7JjLxxKmbBi7J1lHTyor9nKWuXOWFk6n8UJWq0pLiFYtv5Cu2l5MJ2lC1AmfWMZJxIvD4H4i6KUQcZ6TSLcdrkTkqZnTSNY+kWiSslCdjzeoLs8sP8dphprJZV4rKW2aZ+W0Nh8fzlN8aLpZMxk9NgrVnH2XMfpNiB5yt8rBrjiYKge0n0PpdrTh9oMMj0uHY/iZL5yf9cL54RfOz37h/JwXwg/v4Ne4CL8tO8xjztoDC6c3ZM6X3wL2G3BwD900YN+OejLYNm886f66pxY5htGmsbU3ZeMQtn1S7Pc59qCq09JsT8mnhNDa8U495CJ8gvtX3D7OkiFhQfHdVOF/+ZzbB727/D0P+qTKZbtfzqy7n3H11eJ/sMQ6Lv5PRE1Jc7cihlVi7iaxn7xvG8t6WDnw1Y57615NfgLt6L0sSUJNrc7mrDWj4vFfGzZgb+C6wPIbGGDo28BFQR+YDfkJEfZ6joW+F59Xt2OKyy4uU7msWsusNNuK5qbX6HluwwNB0LcBRqgJfGz3wQBBc+D5fcex3b2asQKMFWDfs5Dl+xCgvuMDbDYQ8CwJ3HBdszfoeVazvwcYO4UFTmnFSoGlKIDI9ZHwDLCaTkP4zHGBH2ATuKbvuQOvEZhBc6uCjzKTY2U1D2c05jRdn0q2T9AwrIgghYjXd8wmFkZCaDrCUs8H3sALgN9s9MyBGwiewff6cUrkzGhenaQKrVz+dqxnkeA2IuNwFvOb9WBHr57/JCM6S8y11Cd6n/GlVPX8QX7rQI7UITL4Q86LuzZjVJAf+I1mfxAIt0HfBdgiNmjafh/YuOf3+0ETmrD3Xfn5+QO/Pov/lWLZI9zKYyHFlsYuyX+u+jq60ijpF/4TtFXuTdOBno0gCCyIAHZCF7iOZYPARmbfwf7ADmyFu33mL1JoIFSRt1ucJiSmKanTv1F7RZBEc48RxioSRvUjvPsfw8cEDg==';
+const PC_COLS_B64 = 'eJyV0k0KgzAQBeCrhDlAdPKjBrTX6LrYhUJTF1rq8RU76ixKBjcJBD7ymDd1O7zGW72eKvbvBhBUfMzb/e2fU9dA0KUH1X7GaYj33xNCxoghYg6CTjKWjD0NajRp5Ai5E1mdJp6I59kqIVxBqGDhkqAkUPFg0i+BUODRrIAw3/vJ+eQEdJSKV8aAe7HIWvpLsm2JFjEfrO0=';
 
 const PC_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -69,8 +70,8 @@ function pc_num_cell(string $ref, int $style, float $value): string {
     return '<c r="' . $ref . '" s="' . $style . '"><v>' . number_format($value, 2, '.', '') . '</v></c>';
 }
 
-function pc_sum_cell(string $ref, float $value, int $lastRow): string {
-    return '<c r="' . $ref . '" s="1"><f>SUBTOTAL(9,' . $ref[0] . '5:' . $ref[0] . $lastRow . ')</f><v>'
+function pc_sum_cell(string $col, float $value): string {
+    return '<c r="' . $col . '1" s="1"><f>SUBTOTAL(9,' . $col . '5:' . $col . '1048576)</f><v>'
         . number_format($value, 2, '.', '') . '</v></c>';
 }
 
@@ -81,7 +82,7 @@ function pc_empty_cell(string $ref, int $style): string {
 function pc_generate(int $year, string $officerId): array {
     $pdo = ihc_pdo();
     ihc_ensure_legacy_contract_columns($pdo);
-    $sql = 'SELECT id, legacy_code, client_name, legacy_projection, account_remarks
+    $sql = 'SELECT id, legacy_code, client_name, legacy_projection
             FROM contracts WHERE is_legacy = 1';
     $params = [];
     if ($officerId !== '') {
@@ -104,35 +105,33 @@ function pc_generate(int $year, string $officerId): array {
             $vals[$i] = $v;
             $totals[$i] += $v;
         }
-        $rows[] = ['values' => $vals, 'remarks' => (string)($c['account_remarks'] ?? '')];
+        $code = trim((string)($c['legacy_code'] ?? ''));
+        if ($code === '') $code = (string)($c['client_name'] ?? '');
+        $rows[] = ['code' => $code, 'values' => $vals];
     }
 
     $lastRow = 4 + count($rows);
-    // Row 1 = the template's totals row (SUBTOTAL formulas with cached sums).
+    // Row 1 = the template's totals row, now in B..M (SUBTOTAL over each month).
     $r1 = '';
-    foreach ($totals as $i => $t) $r1 .= pc_sum_cell(pc_xl_col($i + 1) . '1', $t, $lastRow);
-    // Row 2 = title, row 3 = spacer, row 4 = headers — exact source styles.
-    $r2 = pc_str_cell('A2', 2, 'YEAR ' . $year . ' PROJECTION');
-    $r3 = pc_empty_cell('A3', 5);
-    $r4 = '';
+    foreach ($totals as $i => $t) $r1 .= pc_sum_cell(pc_xl_col($i + 2), $t);
+    // Row 2 = title in B2, row 3 = spacer, row 4 = "buyers code" + JAN..DEC
+    // headers — exact styles of the updated template.
+    $r2 = pc_str_cell('B2', 2, 'YEAR ' . $year . ' PROJECTION');
+    $r3 = pc_empty_cell('A3', 20);
+    $r4 = pc_str_cell('A4', 21, 'buyers code');
     foreach (PC_MONTHS as $i => $m) {
-        $ref = pc_xl_col($i + 1);
-        if ($i > 0) {
-            $r2 .= pc_empty_cell($ref . '2', $i === 11 ? 4 : 3);
-            $r3 .= pc_empty_cell($ref . '3', $i === 11 ? 7 : 6);
-        }
-        $r4 .= pc_str_cell($ref . '4', 8, $m);
+        $col = pc_xl_col($i + 2);
+        if ($i > 0) $r2 .= pc_empty_cell($col . '2', $i === 11 ? 4 : 3);
+        $r3 .= pc_empty_cell($col . '3', $i === 0 ? 5 : ($i === 11 ? 7 : 6));
+        $r4 .= pc_str_cell($col . '4', 8, $m);
     }
-    $r4 .= pc_str_cell('M4', 15, 'CONT PAYT') . pc_str_cell('N4', 15, 'REMARKS');
 
     $body = '';
     foreach ($rows as $n => $r) {
         $rowNo = 5 + $n;
-        $line = '';
-        foreach ($r['values'] as $i => $v) $line .= pc_num_cell(pc_xl_col($i + 1) . $rowNo, 11, $v);
-        $line .= pc_empty_cell('M' . $rowNo, 16);
-        $line .= pc_str_cell('N' . $rowNo, 16, $r['remarks']);
-        $body .= '<row r="' . $rowNo . '" spans="1:14" x14ac:dyDescent="0.3">' . $line . '</row>';
+        $line = pc_str_cell('A' . $rowNo, 11, $r['code']);
+        foreach ($r['values'] as $i => $v) $line .= pc_num_cell(pc_xl_col($i + 2) . $rowNo, 11, $v);
+        $body .= '<row r="' . $rowNo . '" spans="1:13" x14ac:dyDescent="0.3">' . $line . '</row>';
     }
 
     $x14ac = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac';
@@ -141,19 +140,19 @@ function pc_generate(int $year, string $officerId): array {
         . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
         . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
         . ' xmlns:x14ac="' . $x14ac . '" xmlns:xr="' . $xr . '">'
-        . '<dimension ref="A1:N' . $lastRow . '"/>'
+        . '<dimension ref="A1:M' . $lastRow . '"/>'
         . '<sheetViews><sheetView tabSelected="1" zoomScale="70" zoomScaleNormal="70" workbookViewId="0">'
         . '<pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/>'
         . '<selection pane="bottomLeft" activeCell="A5" sqref="A5"/></sheetView></sheetViews>'
         . '<sheetFormatPr defaultRowHeight="13.8" x14ac:dyDescent="0.3"/>'
         . gzuncompress(base64_decode(PC_COLS_B64))
         . '<sheetData>'
-        . '<row r="1" spans="1:14" x14ac:dyDescent="0.3">' . $r1 . '</row>'
-        . '<row r="2" spans="1:14" ht="18" x14ac:dyDescent="0.3">' . $r2 . '</row>'
-        . '<row r="3" spans="1:14" ht="41.4" customHeight="1" x14ac:dyDescent="0.3">' . $r3 . '</row>'
-        . '<row r="4" spans="1:14" x14ac:dyDescent="0.3">' . $r4 . '</row>'
+        . '<row r="1" spans="1:13" x14ac:dyDescent="0.3">' . $r1 . '</row>'
+        . '<row r="2" spans="1:13" ht="18" x14ac:dyDescent="0.3">' . $r2 . '</row>'
+        . '<row r="3" spans="1:13" ht="41.4" customHeight="1" x14ac:dyDescent="0.3">' . $r3 . '</row>'
+        . '<row r="4" spans="1:13" ht="27.6" x14ac:dyDescent="0.3">' . $r4 . '</row>'
         . $body . '</sheetData>'
-        . '<autoFilter ref="A4:N1392" xr:uid="{BD5A1F9C-ECCF-4EEE-9207-8BB216554EEB}"/>'
+        . '<autoFilter ref="B4:M1392" xr:uid="{BD5A1F9C-ECCF-4EEE-9207-8BB216554EEB}"/>'
         . '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
         . '<pageSetup paperSize="9" orientation="portrait" horizontalDpi="0" verticalDpi="0"/>'
         . '</worksheet>';

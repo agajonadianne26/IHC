@@ -29,7 +29,7 @@ require_once __DIR__ . '/legacy-import.php';
  *
  * POST JSON {action, officerId, ...}
  *   preview          {headers:[...], rows:[{n, cells:[...]}]}
- *   commit           same + overrides:{ "<n>": {include, email, phone, allowDuplicate} }
+ *   commit           same + overrides:{ "<n>": {include, email, phone, allowDuplicate, name, property, balance, monthly, firstDue} }
  *   incomplete       → this clerk's imported accounts still missing contact info
  *   complete_contact {contractId, email, phone}
  */
@@ -164,9 +164,10 @@ function imp_officer(PDO $pdo, string $officerId): array {
  * row carries the computed contract values plus level ok|warn|error.
  */
 /**
- * $overrides["<n>"] may carry clerk-entered fixes for a row: balance, monthly,
- * firstDue (Y-m-d). They replace what the Excel gave and the row is
- * re-validated, so a row blocked only for missing/odd amounts can be imported.
+ * $overrides["<n>"] may carry clerk-entered fixes for a row: name, property,
+ * balance, monthly, firstDue (Y-m-d), allowDuplicate. They replace what the
+ * Excel gave and the row is re-validated, so a skipped row (e.g. no buyer name,
+ * or a deliberate duplicate from the Review / Edit panel) can be imported.
  */
 function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, array $overrides = []): array {
     $code = strtoupper(trim((string)($officer['officer_code'] ?? '')));
@@ -344,6 +345,21 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
 
         $ov = is_array($overrides[(string)$n] ?? null) ? $overrides[(string)$n] : [];
         $manual = [];
+        // Review / Edit in the skipped-rows panel can supply the identifier and
+        // unit by hand (blank-name rows) before the row is re-validated.
+        if (($ovName = imp_str($ov['name'] ?? '')) !== '') {
+            $name = $ovName;
+            $manual['name'] = $ovName;
+        }
+        if (($ovProperty = imp_str($ov['property'] ?? '')) !== '') {
+            $propertyAddress = $ovProperty;
+            $manual['property'] = $ovProperty;
+        }
+        // Status chosen in the skipped-row Review / Edit panel: stamp it on
+        // the account created at commit (via the same class/audit fields the
+        // ACCOUNTS status pages use).
+        $accountClass = strtoupper(imp_str($ov['accountClass'] ?? ''));
+        if (!in_array($accountClass, ['ONGOING', 'FINISHED', 'CANCELLED', 'REVIEW'], true)) $accountClass = '';
         $soft = 0; // errors the clerk can fix by entering balance / monthly / first due
 
         $balance = imp_num($cell($cells, $arIdx));
@@ -583,6 +599,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             'legacyCode' => $legacyCode !== '' ? mb_substr($legacyCode, 0, 30) : null,
             'buyerCode' => imp_str($cell($cells, $c['buyer'])) ?: null,
             'clientName' => mb_substr($name, 0, 255),
+            'accountClass' => $accountClass,
             'propertyAddress' => mb_substr($propertyAddress, 0, 500),
             'project' => $project,
             'phase' => $phase,
@@ -925,6 +942,7 @@ try {
     $pdo = ihc_pdo();
     ihc_ensure_officer_code($pdo);
     ihc_ensure_legacy_contract_columns($pdo);
+    ihc_ensure_account_class($pdo);
     ihc_ensure_import_batches($pdo);
 
     $raw = file_get_contents('php://input') ?: '';
@@ -1446,6 +1464,16 @@ try {
             $imported++;
             $totalBalance += (float)$r['openingBalance'];
             if ($needs) $incomplete++;
+
+            // Account status chosen in a skipped-row Review / Edit (or any
+            // preview override) is stamped on the new account and audited.
+            if (!empty($r['accountClass'])) {
+                $pdo->prepare("UPDATE contracts SET account_class = ?, account_class_source = 'manual', account_class_at = NOW(), account_class_by = ? WHERE id = ?")
+                    ->execute([$r['accountClass'], $officerId, $contractId]);
+                imp_audit($pdo, 'account.status_set', $officerId, (string)$officer['full_name'], [
+                    'contractId' => $contractId, 'status' => $r['accountClass'], 'source' => 'import override'
+                ]);
+            }
 
             // Register the unit (sold — it is an ongoing account) unless the
             // inventory already has it, in which case only link the contract.
