@@ -222,8 +222,58 @@
     return String(v);
   }
 
+  function parseDelimitedCsv(text) {
+    text = String(text || '').replace(/^\uFEFF/, '');
+    if (!text.trim()) return [];
+
+    // Detect the likely delimiter; quoted fields may contain commas or tabs.
+    const firstLine = text.split(/\r?\n/, 1)[0] || '';
+    const counts = { ',': 0, ';': 0, '\t': 0 };
+    for (const ch of firstLine) if (Object.prototype.hasOwnProperty.call(counts, ch)) counts[ch]++;
+    const delimiter = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || ',';
+
+    const grid = [];
+    let row = [];
+    let field = '';
+    let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '"') {
+        if (quoted && text[i + 1] === '"') { field += '"'; i++; }
+        else quoted = !quoted;
+      } else if (!quoted && ch === delimiter) {
+        row.push(field); field = '';
+      } else if (!quoted && (ch === '\r' || ch === '\n')) {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(field); field = '';
+        grid.push(row); row = [];
+      } else {
+        field += ch;
+      }
+    }
+    if (field !== '' || row.length) { row.push(field); grid.push(row); }
+    return grid;
+  }
+
   async function readFile(file) {
-    if (typeof XLSX === 'undefined') throw new Error('The spreadsheet reader did not load. Check the internet connection and reload the page.');
+    const isCsv = /\.csv$/i.test(file.name) || /^text\/csv/i.test(file.type || '');
+
+    if (isCsv) {
+      const grid = parseDelimitedCsv(await file.text());
+      const hIdx = grid.findIndex(r => r.some(c => /^\s*remarks?\s*$/i.test(String(c == null ? '' : c))));
+      if (hIdx < 0) throw new Error('No header row with a "REMARKS" column was found in this CSV.');
+      const width = grid.reduce((m, r) => Math.max(m, r.length), 0);
+      const headers = Array.from({ length: width }, (_, j) => grid[hIdx][j] == null ? '' : String(grid[hIdx][j]).replace(/^\uFEFF/, ''));
+      const rows = [];
+      for (let i = hIdx + 1; i < grid.length; i++) {
+        const r = grid[i] || [];
+        if (!r.some(v => v !== null && String(v).trim() !== '')) continue;
+        rows.push({ n: i + 1, cells: headers.map((_, j) => cellValue(r[j])) });
+      }
+      return { sheet: 'CSV', headers, rows };
+    }
+
+    if (typeof XLSX === 'undefined') throw new Error('The spreadsheet reader did not load. Reload the page and check your internet connection.');
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
     for (const name of wb.SheetNames) {
       const grid = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: true });
