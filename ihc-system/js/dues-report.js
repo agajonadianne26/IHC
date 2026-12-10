@@ -19,6 +19,9 @@
   'use strict';
 
   const CSS = `
+  .dues-bar input[type="month"] { display:none !important; }
+  .dues-kpi:not([data-card]) { transition:transform .2s ease, box-shadow .2s ease; }
+.dues-kpi:not([data-card]):hover { transform:translateY(-4px) !important; box-shadow:0 12px 28px rgba(0,0,0,.45) !important; }
   .dues-wrap { display:flex; flex-direction:column; gap:16px; }
   .dues-top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
   .dues-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
