@@ -136,7 +136,12 @@
     .btn-primary.btn-white:hover { background: #f8fafc; }
     .btn-primary.btn-white:disabled { opacity: 0.5; cursor: not-allowed; }
 
-    .report-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+    .report-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 18px;
+      align-items: stretch;
+    }
     .report-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow-sm); position: relative; overflow: hidden; display: flex; flex-direction: column; }
     .report-card .rp-icon { width: 40px; height: 40px; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
     .report-card .rp-icon.blue { background: #eff6ff; color: var(--accent-blue); }
@@ -158,6 +163,42 @@
     .report-period-seg button.on { background: var(--accent-blue); color: #fff; }
     .report-month { height: 30px; border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; font-family: inherit; font-size: 11px; background: var(--bg-input); color: var(--text-primary); }
     .report-month[hidden] { display: none; }
+
+    @media (max-width: 1180px) {
+      .report-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+      .report-grid .report-card {
+        grid-column: span 2;
+        min-width: 0;
+      }
+      .report-grid .report-card:nth-child(4) { grid-column: 2 / span 2; }
+      .report-grid .report-card:nth-child(5) { grid-column: 4 / span 2; }
+    }
+
+    @media (max-width: 760px) {
+      .report-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .report-grid .report-card,
+      .report-grid .report-card:nth-child(4),
+      .report-grid .report-card:nth-child(5) {
+        grid-column: auto;
+      }
+      .report-grid .report-card:nth-child(5) { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 520px) {
+      .report-grid {
+        grid-template-columns: 1fr;
+      }
+      .report-grid .report-card,
+      .report-grid .report-card:nth-child(5) {
+        grid-column: 1;
+      }
+      .report-card .report-proj-row { flex-wrap: wrap; }
+    }
+
     @media (max-width: 720px) {
       .report-actions { width: 100%; justify-content: flex-start; }
       .report-period-label { width: 100%; }
