@@ -39,12 +39,186 @@ try {
     // surface the real error with a message pointing at migration 004.
 }
 
+
+// Brute-force protection: lock an email and IP after repeated failures.
+try {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (
+        subject VARCHAR(255) NOT NULL,
+        failed_attempts INT NOT NULL DEFAULT 0,
+        locked_until DATETIME NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (subject)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+} catch (Throwable $e) {
+    // Login can still work if this optional table cannot be created.
+}
+
+function loginAttemptIp(): string
+{
+    $ip = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    return $ip !== '' ? $ip : 'unknown';
+}
+
+function loginAttemptSubjects(string $email): array
+{
+    return [
+        'email:' . strtolower($email),
+        'ip:' . loginAttemptIp(),
+    ];
+}
+
+function loginAttemptLocked(PDO $pdo, string $subject): ?int
+{
+    $stmt = $pdo->prepare('SELECT failed_attempts, locked_until FROM login_attempts WHERE subject = ? LIMIT 1');
+    $stmt->execute([$subject]);
+    $row = $stmt->fetch();
+    if (!$row || $row['locked_until'] === null) return null;
+
+    $lockedUntil = strtotime((string)$row['locked_until']);
+    if ($lockedUntil === false || $lockedUntil <= time()) {
+        $clear = $pdo->prepare('UPDATE login_attempts SET locked_until = NULL WHERE subject = ?');
+        $clear->execute([$subject]);
+        return null;
+    }
+
+    return max(1, $lockedUntil - time());
+}
+
+function loginAttemptCheck(PDO $pdo, array $subjects): ?int
+{
+    $remaining = null;
+    foreach ($subjects as $subject) {
+        $seconds = loginAttemptLocked($pdo, $subject);
+        if ($seconds !== null) $remaining = $remaining === null ? $seconds : max($remaining, $seconds);
+    }
+    return $remaining;
+}
+
+function loginAttemptServerTime(PDO $pdo, ?array $subjects = null): array
+{
+    $serverTime = (int)$pdo->query(
+        'SELECT UNIX_TIMESTAMP(NOW())'
+    )->fetchColumn();
+
+    $subjects = $subjects ?: ['ip:' . loginAttemptIp()];
+    $remaining = loginAttemptCheck($pdo, $subjects);
+
+    $lockedUntilEpoch = null;
+
+    if ($remaining !== null) {
+        foreach ($subjects as $subject) {
+            $stmt = $pdo->prepare(
+                'SELECT UNIX_TIMESTAMP(locked_until)
+                 FROM login_attempts
+                 WHERE subject = ?
+                 LIMIT 1'
+            );
+
+            $stmt->execute([$subject]);
+            $epoch = (int)$stmt->fetchColumn();
+
+            if ($epoch > 0) {
+                $lockedUntilEpoch = $lockedUntilEpoch === null
+                    ? $epoch
+                    : max($lockedUntilEpoch, $epoch);
+            }
+        }
+    }
+
+    return [
+        'serverTimeEpoch' => $serverTime,
+        'lockedUntilEpoch' => $lockedUntilEpoch,
+        'retryAfterSeconds' => $remaining,
+    ];
+}
+
+
+function loginAttemptFailed(PDO $pdo, array $subjects): void
+{
+    foreach ($subjects as $subject) {
+
+        $stmt = $pdo->prepare(
+            'SELECT failed_attempts, locked_until
+             FROM login_attempts
+             WHERE subject = ?
+             LIMIT 1'
+        );
+
+        $stmt->execute([$subject]);
+        $row = $stmt->fetch();
+
+        $failed = 1;
+
+        if ($row) {
+            $lockedUntil = $row['locked_until'] !== null
+                ? strtotime((string)$row['locked_until'])
+                : null;
+
+            $failed = $lockedUntil !== null && $lockedUntil > time()
+                ? (int)$row['failed_attempts']
+                : ((int)$row['failed_attempts'] >= 5
+                    ? 1
+                    : (int)$row['failed_attempts'] + 1);
+        }
+
+        // Escalating cooldown policy:
+        // 1st–2nd attempts: No cooldown
+        // 3rd attempt: 2 minutes
+        // 4th attempt: 3 minutes
+        // 5th+ attempts: 5 minutes maximum
+
+        if ($failed === 3) {
+            $lockedUntilSql = 'DATE_ADD(NOW(), INTERVAL 120 SECOND)';
+        } elseif ($failed === 4) {
+            $lockedUntilSql = 'DATE_ADD(NOW(), INTERVAL 180 SECOND)';
+        } elseif ($failed >= 5) {
+            $lockedUntilSql = 'DATE_ADD(NOW(), INTERVAL 300 SECOND)';
+        } else {
+            $lockedUntilSql = 'NULL';
+        }
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO login_attempts
+                (subject, failed_attempts, locked_until)
+             VALUES (?, ?, ' . $lockedUntilSql . ')
+             ON DUPLICATE KEY UPDATE
+                failed_attempts = VALUES(failed_attempts),
+                locked_until = VALUES(locked_until)'
+        );
+
+        $stmt->execute([$subject, $failed]);
+    }
+}
+
+
+function loginAttemptSuccess(PDO $pdo, array $subjects): void
+{
+    foreach ($subjects as $subject) {
+        $stmt = $pdo->prepare('DELETE FROM login_attempts WHERE subject = ?');
+        $stmt->execute([$subject]);
+    }
+}
+
 try {
     $raw = file_get_contents('php://input');
     $data = json_decode($raw ?: '', true);
     if (!is_array($data)) {
         http_response_code(400);
         echo json_encode(['success' => false, 'message' => 'Invalid request body.']);
+        exit;
+    }
+
+    // Lightweight status check for the login page. It is based on the server's
+    // actual IP lockout record, so page refresh never resets or bypasses it.
+    if (($data['action'] ?? '') === 'lockout_status') {
+        $status = loginAttemptServerTime($pdo);
+        echo json_encode([
+            'success' => true,
+            'locked' => $status['retryAfterSeconds'] !== null,
+            'retryAfterSeconds' => $status['retryAfterSeconds'],
+            'lockedUntilEpoch' => $status['lockedUntilEpoch'],
+            'serverTimeEpoch' => $status['serverTimeEpoch'],
+        ]);
         exit;
     }
 
@@ -63,6 +237,21 @@ try {
     }
 
     $emailLower = strtolower($email);
+    $attemptSubjects = loginAttemptSubjects($emailLower);
+
+    $lockedSeconds = loginAttemptCheck($pdo, $attemptSubjects);
+    if ($lockedSeconds !== null) {
+        $lockStatus = loginAttemptServerTime($pdo, $attemptSubjects);
+        http_response_code(429);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Too many failed login attempts.',
+            'retryAfterSeconds' => $lockStatus['retryAfterSeconds'],
+            'lockedUntilEpoch' => $lockStatus['lockedUntilEpoch'],
+            'serverTimeEpoch' => $lockStatus['serverTimeEpoch'],
+        ]);
+        exit;
+    }
 
     // --- 1) Staff accounts (admin + clerk) live in ihc.officers ---------
     $staff = null;
@@ -94,6 +283,7 @@ try {
         // Both roles originate from officers; keep the staff identity available
         // for prepared-by fields such as the database-driven SOA.
         $user['officerId'] = (int)$staff['id'];
+        loginAttemptSuccess($pdo, $attemptSubjects);
         echo json_encode(['success' => true, 'user' => $user]);
         exit;
     }
@@ -132,6 +322,7 @@ try {
         $contract = $contracts[0];
         $name = $client['full_name'] !== null && $client['full_name'] !== ''
             ? (string)$client['full_name'] : (string)$contract['client_name'];
+        loginAttemptSuccess($pdo, $attemptSubjects);
         echo json_encode(['success' => true, 'user' => [
             'role' => 'client',
             'name' => $name,
@@ -142,13 +333,24 @@ try {
         exit;
     }
 
-    // --- Neither credential matched: explain why, without leaking hashes -
+    // --- Neither credential matched: explain why, without leaking hashes ---
+    loginAttemptFailed($pdo, $attemptSubjects);
+
+    $lockedSeconds = loginAttemptCheck($pdo, $attemptSubjects);
+    if ($lockedSeconds !== null) {
+        http_response_code(429);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Too many failed login attempts.',
+            'retryAfterSeconds' => $lockedSeconds,
+        ]);
+        exit;
+    }
+
     http_response_code(401);
     if ($staff || $client) {
-        // Account exists — the password simply didn't verify.
         echo json_encode(['success' => false, 'message' => 'Invalid email or password. Please try again.']);
     } else {
-        // Email is unknown to both officers and client_accounts.
         echo json_encode(['success' => false, 'message' => 'No account is set up for this email yet. Please contact your IHC clerk.']);
     }
     exit;
