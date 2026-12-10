@@ -1,6 +1,6 @@
 /*
  * Account status pages for the clerk dashboard.
- *   Floating Accounts  (ONGOING)
+ *   Active Accounts  (ONGOING)
  *   Fully Paid Accounts  (REMARKS: FULLY PAID; stored internally as FINISHED)
  *   Cancelled Accounts (CANCELLED)
  *   For Review         (blank / unrecognized REMARKS, or never classified)
@@ -19,7 +19,7 @@
   'use strict';
 
   const PAGE = 25;
-  const LABEL = { ONGOING: 'Floating', FINISHED: 'Fully Paid', CANCELLED: 'Cancelled', REVIEW: 'For review' };
+  const LABEL = { ONGOING: 'Active', FINISHED: 'Fully Paid', CANCELLED: 'Cancelled', REVIEW: 'For review' };
   const TONE = { ONGOING: 'blue', FINISHED: 'green', CANCELLED: 'red', REVIEW: 'amber' };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -91,7 +91,9 @@
       .as-note.error { color:var(--accent-rose); }
       .as-note.ok { color:var(--accent-emerald); }
       .as-select { height:28px; border:1px solid var(--border); border-radius:6px; background:var(--bg-input); color:var(--text-primary); font:inherit; font-size:11px; padding:0 6px; }
-      .as-row-actions { display:flex; gap:6px; align-items:center; }
+      .as-remark { height:28px; min-width:140px; max-width:200px; padding:0 8px; border:1px solid var(--border); border-radius:6px; background:var(--bg-input); color:var(--text-primary); font:inherit; font-size:11px; }
+      .as-remark::placeholder { color:var(--text-muted); }
+      .as-row-actions { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
     `;
     document.head.appendChild(st);
   }
@@ -107,7 +109,7 @@
 
   /* ============================ LIST PAGES ============================ */
   const LIST_TEXT = {
-    ONGOING: ['Floating Accounts', 'Accounts whose REMARKS say ONGOING. Fully Paid and Cancelled accounts never appear here.'],
+    ONGOING: ['Active Accounts', 'Accounts whose REMARKS say ONGOING. Fully Paid and Cancelled accounts never appear here.'],
     FINISHED: ['Fully Paid Accounts', 'Accounts whose REMARKS say FULLY PAID. Their information and payment history are kept.'],
     CANCELLED: ['Cancelled Accounts', 'Accounts whose REMARKS say CANCELLED. Their information and payment history are kept.'],
     REVIEW: ['For Review', 'Accounts with blank or unrecognized REMARKS, or never classified yet. Set the status by hand, or fix REMARKS in the Excel and upload it again.']
@@ -159,8 +161,9 @@
           '<td>' + (a.classifiedAt ? fmtDate(a.classifiedAt) + '<small>' + esc(a.source === 'manual' ? 'by hand' : 'from upload') + (a.classifiedBy ? ' · ' + esc(a.classifiedBy) : '') + '</small>' : '—') + '</td>' +
           (status === 'REVIEW'
             ? '<td><div class="as-row-actions"><select class="as-select" data-set="' + a.contractId + '">' +
-                '<option value="">Choose…</option><option value="ONGOING">Ongoing (Floating)</option><option value="FINISHED">Fully Paid</option><option value="CANCELLED">Cancelled</option>' +
-              '</select><button class="as-btn sm" data-save="' + a.contractId + '" type="button">Save</button></div></td>'
+                '<option value="">Choose…</option><option value="ONGOING">Active</option><option value="FINISHED">Fully Paid</option><option value="CANCELLED">Cancelled</option>' +
+              '</select><input class="as-remark" data-remark="' + a.contractId + '" type="text" maxlength="200" placeholder="Remarks (optional)" title="Optional remark stored with the status change">' +
+              '<button class="as-btn sm" data-save="' + a.contractId + '" type="button">Save</button></div></td>'
             : '') +
         '</tr>'
       ).join('') : '<tr><td colspan="' + cols + '" class="as-empty">' + (st.loading ? 'Loading…' : (st.q ? 'No account matches your search.' : 'No accounts here yet.')) + '</td></tr>';
@@ -191,11 +194,13 @@
       const id = save.dataset.save;
       const sel = el.querySelector('select[data-set="' + id + '"]');
       if (!sel || !sel.value) { $('note').textContent = 'Choose a status first.'; $('note').className = 'as-note error'; return; }
+      const rem = el.querySelector('input[data-remark="' + id + '"]');
+      const remark = rem ? rem.value.trim() : '';
       const row = st.rows.find(r => String(r.contractId) === String(id));
       if (!confirm('Move ' + (row ? row.accountCode + ' (' + row.client + ')' : 'this account') + ' to ' + LABEL[sel.value] + ' Accounts?')) return;
       save.disabled = true;
       try {
-        await api(opts.apiBase, { action: 'set', officerId: opts.officerId, contractId: Number(id), status: sel.value });
+        await api(opts.apiBase, { action: 'set', officerId: opts.officerId, contractId: Number(id), status: sel.value, note: remark });
         st.rows = st.rows.filter(r => String(r.contractId) !== String(id));
         $('note').textContent = (row ? row.accountCode : 'Account') + ' moved to ' + LABEL[sel.value] + ' Accounts.'; $('note').className = 'as-note ok';
         render();
@@ -250,7 +255,7 @@
       '<div class="nc-card imp-card">' +
         '<div class="nc-card-head"><div class="nc-card-icon"><i data-lucide="file-check-2"></i></div><div>' +
           '<h3>Step 1 · Choose the file</h3>' +
-          '<p>The system reads the <strong>REMARKS</strong> column: ONGOING → Floating Accounts, FULLY PAID → Fully Paid Accounts, CANCELLED → Cancelled Accounts. Anything else goes to For Review. Nothing is saved until you confirm.</p>' +
+          '<p>The system reads the <strong>REMARKS</strong> column: ONGOING → Active Accounts, FULLY PAID → Fully Paid Accounts, CANCELLED → Cancelled Accounts. Anything else goes to For Review. Nothing is saved until you confirm.</p>' +
         '</div></div>' +
         '<div class="imp-pad">' +
           '<label class="imp-drop" data-el="drop"><i data-lucide="upload-cloud" style="width:28px;height:28px;"></i>' +
@@ -263,7 +268,9 @@
       '<div class="nc-card imp-card" data-el="preview" hidden>' +
         '<div class="nc-card-head"><div class="nc-card-icon"><i data-lucide="list-checks"></i></div><div>' +
           '<h3>Step 2 · Review the detected statuses</h3>' +
-          '<p>Only your own accounts that are already in the system are updated. Balances and payment history are not changed.</p>' +
+          '<p>' + (opts.allAccounts
+            ? 'Every account already in the system can be updated. Balances and payment history are not changed.'
+            : 'Only your own accounts that are already in the system are updated. Balances and payment history are not changed.') + '</p>' +
         '</div></div>' +
         '<div class="imp-pad as-wrap">' +
           '<div class="as-sum" data-el="sum"></div>' +
@@ -280,7 +287,7 @@
 
     const FILTERS = [
       ['all', 'All rows', d => d.summary.rows],
-      ['ONGOING', 'Floating (ONGOING)', d => d.summary.ONGOING],
+      ['ONGOING', 'Active (ONGOING)', d => d.summary.ONGOING],
       ['FINISHED', 'Fully Paid', d => d.summary.FINISHED],
       ['CANCELLED', 'Cancelled', d => d.summary.CANCELLED],
       ['REVIEW', 'For review', d => d.summary.REVIEW],
@@ -333,7 +340,7 @@
       setStatus('Reading ' + file.name + '…');
       try {
         st.parsed = await readFile(file);
-        setStatus('Checking ' + st.parsed.rows.length + ' row(s) against your accounts…');
+        setStatus('Checking ' + st.parsed.rows.length + ' row(s) against ' + (opts.allAccounts ? 'the accounts in the system' : 'your accounts') + '…');
         st.data = await api(opts.apiBase, { action: 'preview', officerId: opts.officerId, headers: st.parsed.headers, rows: st.parsed.rows, fileName: file.name });
         const s = st.data.summary;
         setStatus('Sheet "' + st.parsed.sheet + '": ' + s.updates + ' account(s) will change, ' + s.unchanged + ' already match' +
@@ -371,7 +378,7 @@
         const d = await api(opts.apiBase, { action: 'commit', confirm: true, officerId: opts.officerId, headers: st.parsed.headers, rows: st.parsed.rows, fileName: st.file ? st.file.name : '' });
         const s = d.summary;
         st.data = null; $('file').value = ''; $('dropTitle').textContent = 'Click to choose a file, or drop it here';
-        setStatus('Done — ' + d.applied + ' account(s) updated: ' + s.ONGOING + ' Floating, ' + s.FINISHED + ' Fully Paid, ' + s.CANCELLED + ' Cancelled, ' + s.REVIEW + ' For review (counts include accounts that already matched).', 'ok');
+        setStatus('Done — ' + d.applied + ' account(s) updated: ' + s.ONGOING + ' Active, ' + s.FINISHED + ' Fully Paid, ' + s.CANCELLED + ' Cancelled, ' + s.REVIEW + ' For review (counts include accounts that already matched).', 'ok');
         if (opts.onDone) opts.onDone();
       } catch (e) {
         setStatus(e.message, 'error');

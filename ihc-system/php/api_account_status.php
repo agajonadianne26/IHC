@@ -7,9 +7,9 @@ require_once __DIR__ . '/legacy-import.php';
 /**
  * Account status from the Excel / CSV REMARKS column.
  *
- * A clerk uploads a workbook; for each row the REMARKS cell decides where the
+ * A clerk or admin uploads a workbook; for each row the REMARKS cell decides where the
  * account belongs:
- *   ONGOING   → Floating Accounts
+ *   ONGOING   → Active Accounts
  *   FINISHED  → Fully Paid Accounts (REMARKS word: FULLY PAID)
  *   CANCELLED → Cancelled Accounts
  *   anything else / blank → flagged for manual review (REVIEW)
@@ -24,7 +24,7 @@ require_once __DIR__ . '/legacy-import.php';
  *   preview  {headers:[...], rows:[{n, cells:[...]}], fileName}
  *   commit   same + confirm:true   (re-runs the analysis; never trusts the preview)
  *   list     {status: ONGOING|FINISHED|CANCELLED|REVIEW}  (REVIEW includes never-classified)
- *   counts   → accounts per status for this clerk
+ *   counts   → accounts per status for this officer (admin: every account)
  *   set      {contractId, status: ONGOING|FINISHED|CANCELLED, note}  (manual review decision)
  */
 
@@ -78,8 +78,14 @@ function as_officer(PDO $pdo, string $officerId): array {
     $st->execute([$officerId]);
     $o = $st->fetch();
     if (!$o) as_fail('Your officer account was not found.', 403);
-    if (strtolower(trim((string)$o['role'])) !== 'clerk') as_fail('Only clerk accounts can update account status.', 403);
+    $role = strtolower(trim((string)$o['role']));
+    if (!in_array($role, ['clerk', 'admin'], true)) as_fail('Only clerk and admin accounts can manage account status.', 403);
     return $o;
+}
+
+/** Admin manages every account; a clerk only their own. */
+function as_is_admin(array $officer): bool {
+    return strtolower(trim((string)$officer['role'])) === 'admin';
 }
 
 function as_audit(PDO $pdo, string $action, ?int $contractId, ?string $from, ?string $to, array $officer, array $details): void {
@@ -143,9 +149,11 @@ function as_analyze(PDO $pdo, array $officer, array $headers, array $rows): arra
         as_fail('The file needs a column that identifies the account: an Excel code (e.g. "AJ CODE"), "ACCOUNT NO" (CON-…), or the buyer\'s name.');
     }
 
-    // This clerk's accounts only — a row can never touch another clerk's account.
-    $st = $pdo->prepare('SELECT id, client_name, property_address, legacy_code, account_class FROM contracts WHERE officer_id = ?');
-    $st->execute([(string)$officer['id']]);
+    // A clerk's own accounts only; an admin can match any account in the system.
+    $sql = 'SELECT id, client_name, property_address, legacy_code, account_class FROM contracts' .
+        (as_is_admin($officer) ? '' : ' WHERE officer_id = ?');
+    $st = $pdo->prepare($sql);
+    $st->execute(as_is_admin($officer) ? [] : [(string)$officer['id']]);
     $mine = [];
     $byCode = []; $byKey = []; $byName = [];
     foreach ($st->fetchAll() as $c) {
@@ -299,8 +307,10 @@ try {
     $officerId = (string)$officer['id'];
 
     if ($action === 'counts') {
-        $st = $pdo->prepare("SELECT COALESCE(NULLIF(account_class, ''), 'REVIEW') cls, COUNT(*) n FROM contracts WHERE officer_id = ? GROUP BY cls");
-        $st->execute([$officerId]);
+        $admin = as_is_admin($officer);
+        $st = $pdo->prepare('SELECT COALESCE(NULLIF(account_class, \'\'), \'REVIEW\') cls, COUNT(*) n FROM contracts' .
+            ($admin ? '' : ' WHERE officer_id = ?') . ' GROUP BY cls');
+        $st->execute($admin ? [] : [$officerId]);
         $counts = ['ONGOING' => 0, 'FINISHED' => 0, 'CANCELLED' => 0, 'REVIEW' => 0];
         foreach ($st->fetchAll() as $r) {
             $k = in_array($r['cls'], AS_CLASSES, true) ? $r['cls'] : 'REVIEW';
@@ -313,13 +323,16 @@ try {
     if ($action === 'list') {
         $status = strtoupper(trim((string)($data['status'] ?? '')));
         if (!in_array($status, ['ONGOING', 'FINISHED', 'CANCELLED', 'REVIEW'], true)) as_fail('Unknown status.');
-        $sql = 'SELECT * FROM contracts WHERE officer_id = ? AND ' .
-            ($status === 'REVIEW'
-                ? "(account_class IS NULL OR account_class NOT IN ('ONGOING','FINISHED','CANCELLED'))"
-                : 'account_class = ?') .
-            ' ORDER BY client_name, id';
-        $st = $pdo->prepare($sql);
-        $st->execute($status === 'REVIEW' ? [$officerId] : [$officerId, $status]);
+        $where = []; $params = [];
+        if (!as_is_admin($officer)) { $where[] = 'officer_id = ?'; $params[] = $officerId; }
+        if ($status === 'REVIEW') {
+            $where[] = "(account_class IS NULL OR account_class NOT IN ('ONGOING','FINISHED','CANCELLED'))";
+        } else {
+            $where[] = 'account_class = ?';
+            $params[] = $status;
+        }
+        $st = $pdo->prepare('SELECT * FROM contracts WHERE ' . implode(' AND ', $where) . ' ORDER BY client_name, id');
+        $st->execute($params);
         $rows = $st->fetchAll();
         $bal = as_balances($pdo, $rows);
         $accounts = array_map(function ($c) use ($bal) {
@@ -348,10 +361,11 @@ try {
         $status = strtoupper(trim((string)($data['status'] ?? '')));
         $note = mb_substr(trim((string)($data['note'] ?? '')), 0, 200);
         if (!in_array($status, AS_CLASSES, true)) as_fail('Choose ONGOING, FULLY PAID or CANCELLED.');
-        $st = $pdo->prepare('SELECT id, account_class FROM contracts WHERE id = ? AND officer_id = ?');
-        $st->execute([$cid, $officerId]);
+        $admin = as_is_admin($officer);
+        $st = $pdo->prepare('SELECT id, account_class FROM contracts WHERE id = ?' . ($admin ? '' : ' AND officer_id = ?'));
+        $st->execute($admin ? [$cid] : [$cid, $officerId]);
         $c = $st->fetch();
-        if (!$c) as_fail('That account is not one of yours.', 403);
+        if (!$c) as_fail($admin ? 'That account was not found.' : 'That account is not one of yours.', 403);
         $pdo->prepare("UPDATE contracts SET account_class = ?, account_class_remarks = ?, account_class_source = 'manual',
                        account_class_at = NOW(), account_class_by = ? WHERE id = ?")
             ->execute([$status, $note !== '' ? $note : 'Set by hand (manual review)', (string)$officer['full_name'], $cid]);
@@ -372,15 +386,18 @@ try {
 
         if (($data['confirm'] ?? false) !== true) as_fail('Review the preview and confirm before updating.');
         $fileName = mb_substr(trim((string)($data['fileName'] ?? '')), 0, 120);
+        $admin = as_is_admin($officer);
         $applied = 0;
         $pdo->beginTransaction();
         try {
             $up = $pdo->prepare("UPDATE contracts SET account_class = ?, account_class_remarks = ?, account_class_source = 'upload',
-                                 account_class_at = NOW(), account_class_by = ? WHERE id = ? AND officer_id = ?");
+                                 account_class_at = NOW(), account_class_by = ? WHERE id = ?" . ($admin ? '' : ' AND officer_id = ?'));
             foreach ($result['rows'] as $r) {
                 if ($r['contractId'] === null || $r['action'] !== 'update') continue;
                 $remark = $r['detected'] === 'REVIEW' ? ($r['reason'] ?? 'Needs review') : $r['remarks'];
-                $up->execute([$r['detected'], mb_substr((string)$remark, 0, 255), (string)$officer['full_name'], $r['contractId'], $officerId]);
+                $args = [$r['detected'], mb_substr((string)$remark, 0, 255), (string)$officer['full_name'], $r['contractId']];
+                if (!$admin) $args[] = $officerId;
+                $up->execute($args);
                 $applied += $up->rowCount();
             }
             $pdo->commit();
