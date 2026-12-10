@@ -2549,11 +2549,27 @@
             </div>
           </div>
 
+          <!-- Accounts with no clerk yet (e.g. just imported): warning + bulk assign -->
+          <div id="unassignedBanner"
+               style="display:none; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; padding:10px 14px; border-radius:8px; border:1px solid rgba(245,158,11,.45); background:rgba(245,158,11,.12); font-size:12px;">
+            <span id="unassignedBannerText"></span>
+            <button class="btn-primary" id="showUnassignedBtn" type="button">Show unassigned</button>
+          </div>
+          <div id="bulkAssignBar"
+               style="display:none; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding:10px 14px; border-radius:8px; border:1px solid var(--border); font-size:12px;">
+            <strong id="bulkCount">0 selected</strong>
+            <span style="color:var(--text-muted);">Assign the selected accounts to</span>
+            <select id="bulkClerk" aria-label="Clerk to assign the selected accounts to"
+                    style="height:34px; min-width:200px; border:1px solid var(--border); border-radius:6px; padding:0 10px; font-family:inherit; font-size:12px;"></select>
+            <button class="btn-primary" id="bulkAssignBtn" type="button" disabled>Assign selected</button>
+          </div>
+
           <div class="table-section" style="margin-bottom:24px;">
             <div class="table-scroll">
               <table class="data-table" id="clientsTable">
                 <thead>
                   <tr>
+                    <th scope="col" class="sel-col" style="display:none; width:34px;"><input type="checkbox" id="bulkSelectAll" aria-label="Select all unassigned accounts shown"></th>
                     <th scope="col">Client</th>
                     <th scope="col">Property</th>
                     <th scope="col">Contract</th>
@@ -4898,6 +4914,16 @@ function applyCashFlow(cf) {
     const STATUS_LABEL = { paid:'Settled', current:'Current', 'due-soon':'Due Soon', overdue:'Overdue' };
     const STATUS_CLASS  = { paid:'ok', current:'ok', 'due-soon':'warn', overdue:'danger' };
 
+    // Only real clerks can own accounts (not admin / inventory admin).
+    function clerkOnlyOptions(){
+      return (teamData?.clerks || [])
+        .filter(o => String(o.role || '').toLowerCase() === 'clerk')
+        .map(o => '<option value="'+teamEsc(o.officerId)+'">'+teamEsc(o.officerCode ? o.name+' ('+o.officerCode+')' : o.name)+'</option>')
+        .join('');
+    }
+    const bulkSelected = new Set();   // contract ids ticked for bulk assign
+    let bulkVisibleIds = [];          // unassigned ids currently shown in the table
+
     function reassignOptions(ownerId){
       return (teamData?.clerks || [])
         .map(o=>'<option value="'+teamEsc(o.officerId)+'"'+(String(o.officerId)===String(ownerId)?' selected':'')+'>'+teamEsc(o.name)+'</option>')
@@ -4978,7 +5004,15 @@ function applyCashFlow(cf) {
       const owner = c.ownerId
         ? '<span style="font-size:11px;">'+teamEsc(c.ownerName)+'</span>'
         : '<span style="font-size:11px; color:#b45309; font-weight:600;">Unassigned</span>';
+      const canPick = !c.ownerId && canManageStaff;
+      const selCell = '<td class="sel-col" style="display:none;">'
+        + (canPick ? '<input type="checkbox" class="bulk-pick" data-contract="'+c.contractId+'"'+(bulkSelected.has(String(c.contractId)) ? ' checked' : '')+' aria-label="Select '+teamEsc(c.accountCode)+'">' : '')
+        + '</td>';
+      const reassignHtml = c.ownerId
+        ? reassignOptions(c.ownerId)
+        : '<option value="" selected>Assign to…</option>' + clerkOnlyOptions();
       return '<tr>'
+        + selCell
         + '<td><strong>'+teamEsc(c.name)+'</strong><br><span style="font-size:10px;color:var(--text-muted);">'+teamEsc(c.email)+'</span></td>'
         + '<td style="font-size:11px;">'+prop+'</td>'
         + '<td style="font-size:11px;">'+teamEsc(c.accountCode)+'</td>'
@@ -4988,7 +5022,7 @@ function applyCashFlow(cf) {
         + '<td style="white-space:nowrap; font-weight:600;">'+formatPHP(c.balance)+'</td>'
         + '<td style="white-space:nowrap; font-size:11px;">'+due+'</td>'
         + '<td><span class="row-status '+cls+'"><span class="dot"></span>'+label+'</span></td>'
-        + '<td><select class="reassign-select" data-contract="'+c.contractId+'" style="height:30px;border:1px solid var(--border);border-radius:6px;padding:0 8px;font-size:11px;">'+reassignOptions(c.ownerId || '')+'</select></td>'
+        + '<td><select class="reassign-select" data-contract="'+c.contractId+'" style="height:30px;border:1px solid var(--border);border-radius:6px;padding:0 8px;font-size:11px;">'+reassignHtml+'</select></td>'
         + '</tr>';
     }
 
@@ -5030,16 +5064,91 @@ function applyCashFlow(cf) {
         return sortOrder === 'oldest' ? idOrder : -idOrder;
       });
 
+      const viewingUnassigned = selectedClerk === '__unassigned__';
+      const bulkMode = viewingUnassigned && canManageStaff;
+
       if(!list.length){
-        body.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:24px; color:var(--text-muted);">'
+        body.innerHTML = '<tr><td colspan="11" style="text-align:center; padding:24px; color:var(--text-muted);">'
           + (all.length ? 'No clients match the selected clerk, status, and search.' : 'No clients enrolled yet.')
           + '</td></tr>';
+        syncBulkUI(list, bulkMode, viewingUnassigned);
         return;
       }
 
       body.innerHTML = list.map(clientRowHTML).join('');
       wireReassign(body);
+      syncBulkUI(list, bulkMode, viewingUnassigned);
       lucide.createIcons();
+    }
+
+    // Banner ("N accounts have no clerk yet"), select column and bulk bar.
+    function syncBulkUI(list, bulkMode, viewingUnassigned){
+      const unCount = (teamData?.unassigned || []).length;
+      const banner = document.getElementById('unassignedBanner');
+      if(banner){
+        banner.style.display = (unCount > 0 && !viewingUnassigned) ? 'flex' : 'none';
+        const t = document.getElementById('unassignedBannerText');
+        if(t) t.innerHTML = '<strong>' + unCount + ' account' + (unCount === 1 ? '' : 's') + '</strong> '
+          + (unCount === 1 ? 'has' : 'have') + ' no clerk yet.';
+      }
+      const bar = document.getElementById('bulkAssignBar');
+      if(bar) bar.style.display = bulkMode ? 'flex' : 'none';
+      document.querySelectorAll('#clientsTable .sel-col').forEach(el => { el.style.display = bulkMode ? '' : 'none'; });
+
+      bulkVisibleIds = bulkMode ? list.filter(c => !c.ownerId).map(c => String(c.contractId)) : [];
+      // forget ticks for accounts that are no longer unassigned
+      const stillUnassigned = new Set((teamData?.unassigned || []).map(c => String(c.contractId)));
+      Array.from(bulkSelected).forEach(id => { if(!stillUnassigned.has(id)) bulkSelected.delete(id); });
+
+      const sel = document.getElementById('bulkClerk');
+      if(sel && bulkMode){
+        const keep = sel.value;
+        sel.innerHTML = '<option value="">Choose clerk…</option>' + clerkOnlyOptions();
+        sel.value = keep;
+      }
+      updateBulkCount();
+    }
+
+    function updateBulkCount(){
+      const n = bulkSelected.size;
+      const c = document.getElementById('bulkCount');
+      if(c) c.textContent = n + ' selected';
+      const all = document.getElementById('bulkSelectAll');
+      if(all){
+        all.checked = bulkVisibleIds.length > 0 && bulkVisibleIds.every(id => bulkSelected.has(id));
+      }
+      const btn = document.getElementById('bulkAssignBtn');
+      if(btn) btn.disabled = !(n > 0 && document.getElementById('bulkClerk')?.value);
+    }
+
+    async function runBulkAssign(){
+      const sel = document.getElementById('bulkClerk');
+      const btn = document.getElementById('bulkAssignBtn');
+      const officerId = sel?.value || '';
+      const ids = Array.from(bulkSelected).map(Number);
+      if(!ids.length || !officerId) return;
+      const label = sel.options[sel.selectedIndex]?.textContent || 'this clerk';
+      if(!window.confirm('Assign ' + ids.length + ' account' + (ids.length === 1 ? '' : 's') + ' to ' + label + '?')) return;
+      if(btn) btn.disabled = true;
+      try{
+        const res = await fetch(API_BASE+'/php/api_admin.php?action=assign_unassigned', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({
+            action:'assign_unassigned', contractIds: ids, officerId,
+            actorId: currentUser.officerId || '', actorName: currentUser.name || currentUser.email || ''
+          })
+        });
+        const data = await res.json();
+        if(!res.ok || !data.success) throw new Error(data.message || 'Assign failed');
+        showToast(data.message,'success');
+        bulkSelected.clear();
+        await loadTeam();
+        loadAuditLog();
+      }catch(err){
+        showToast(err.message,'info');
+      }finally{
+        updateBulkCount();
+      }
     }
 
     function wireReassign(scope){
@@ -5047,6 +5156,7 @@ function applyCashFlow(cf) {
         sel.addEventListener('change', async ()=>{
           const contractId = sel.getAttribute('data-contract');
           const officerId = sel.value;
+          if(!officerId) return;
           const previous = sel.getAttribute('data-prev') || sel.options[0].value;
           sel.disabled = true;
           try{
@@ -5097,6 +5207,23 @@ function applyCashFlow(cf) {
     document.getElementById('clientAddedSort')?.addEventListener('change', renderClients);
     document.getElementById('clientClerkFilter')?.addEventListener('change', renderClients);
     document.getElementById('clientStatusFilter')?.addEventListener('change', renderClients);
+    document.getElementById('showUnassignedBtn')?.addEventListener('click', ()=>{
+      const f = document.getElementById('clientClerkFilter');
+      if(f){ f.value = '__unassigned__'; renderClients(); }
+    });
+    document.getElementById('bulkSelectAll')?.addEventListener('change', (e)=>{
+      bulkVisibleIds.forEach(id => { if(e.target.checked) bulkSelected.add(id); else bulkSelected.delete(id); });
+      document.querySelectorAll('#clientsBody .bulk-pick').forEach(cb => { cb.checked = e.target.checked; });
+      updateBulkCount();
+    });
+    document.getElementById('clientsBody')?.addEventListener('change', (e)=>{
+      const cb = e.target.closest?.('.bulk-pick');
+      if(!cb) return;
+      if(cb.checked) bulkSelected.add(String(cb.dataset.contract)); else bulkSelected.delete(String(cb.dataset.contract));
+      updateBulkCount();
+    });
+    document.getElementById('bulkClerk')?.addEventListener('change', updateBulkCount);
+    document.getElementById('bulkAssignBtn')?.addEventListener('click', runBulkAssign);
 
     /* ==========================================
        PROPERTY INVENTORY — master list backing
