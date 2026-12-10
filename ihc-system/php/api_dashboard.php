@@ -204,6 +204,7 @@ $formattedClients = [];
 foreach ($clients as $c) {
     $cid = (int)$c['id'];
     $terms = max(1, (int)($c['installment_terms'] ?? 1));
+    $accountClass = strtoupper(trim((string)($c['account_class'] ?? '')));
 
     $schedule = ihc_schedule($c, $paidByContract[$cid] ?? []);
     $next = $schedule['next'];
@@ -223,6 +224,7 @@ foreach ($clients as $c) {
         'email'           => $c['email'],                // Matches your DB
         'phone'           => $c['cellphone_number'],     // matches your DB
         'propertyAddress' => $c['property_address'] ?? null,
+        'accountClass'    => $accountClass,
         'totalPrice'      => isset($c['total_contract_price']) ? (float)$c['total_contract_price'] : null,
         'terms'           => $terms,
         'amountPaid'      => $schedule['paid'],

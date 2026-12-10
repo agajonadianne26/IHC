@@ -92,7 +92,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (data && data.success && data.user) {
           authResult = { ok: true, user: data.user };
         } else {
-          authResult = { ok: false, message: (data && data.message) || 'Invalid email or password. Please try again.' };
+          authResult = {
+            ok: false,
+            locked: res.status === 429,
+            retryAfterSeconds: Number(data && data.retryAfterSeconds) || 0,
+            lockedUntilEpoch: Number(data && data.lockedUntilEpoch) || 0,
+            serverTimeEpoch: Number(data && data.serverTimeEpoch) || 0,
+            message: (data && data.message) || 'Invalid email or password. Please try again.'
+          };
         }
       } catch (authErr) {
         console.error('Login request failed:', authErr);
@@ -127,6 +134,15 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
+      if (authResult.locked) {
+        startLoginLockout(
+          authResult.retryAfterSeconds || 0,
+          authResult.lockedUntilEpoch || 0,
+          authResult.serverTimeEpoch || 0
+        );
+        return;
+      }
+
       // 2) The server did not grant access (or was unreachable): try the
       //    localStorage demo seeds so advertised demo client credentials
       //    keep working offline / in demo mode.
@@ -151,7 +167,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       showError(authResult.message || 'Invalid email or password. Please try again.');
     } finally {
-      if (submitBtn) {
+      if (submitBtn && !loginLockoutTimer) {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Sign In';
       }
@@ -195,4 +211,70 @@ document.addEventListener('DOMContentLoaded', () => {
     errorMessage.textContent = message;
     errorMessage.classList.remove('hidden');
   }
+
+  /* ==========================================
+     LOGIN LOCKOUT HANDLING
+  ========================================== */
+  let loginLockoutTimer = null;
+
+  function formatLockoutTime(seconds) {
+    const safeSeconds = Math.max(0, Math.ceil(seconds));
+    const minutes = Math.floor(safeSeconds / 60);
+    const remainder = safeSeconds % 60;
+    return String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
+  }
+
+  function startLoginLockout(seconds, lockedUntilEpoch, serverTimeEpoch) {
+    if (loginLockoutTimer) clearInterval(loginLockoutTimer);
+
+    const submitBtn = loginForm.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+
+    // Use the server timestamp to avoid depending on or trusting the device clock.
+    // The offset preserves the exact server expiration after a page refresh.
+    const serverOffsetMs = serverTimeEpoch ? (Date.now() - serverTimeEpoch * 1000) : 0;
+    const unlockAtMs = lockedUntilEpoch
+      ? lockedUntilEpoch * 1000 - serverOffsetMs
+      : Date.now() + Math.max(1, Math.ceil(seconds)) * 1000;
+
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((unlockAtMs - Date.now()) / 1000));
+
+      if (remaining === 0) {
+        clearInterval(loginLockoutTimer);
+        loginLockoutTimer = null;
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Sign In';
+        errorMessage.classList.add('hidden');
+        return;
+      }
+
+      showError('Too many failed attempts. Try again in ' + formatLockoutTime(remaining) + '.');
+    };
+
+    update();
+    loginLockoutTimer = setInterval(update, 1000);
+  }
+
+  async function checkExistingIpLockout() {
+    try {
+      const res = await fetch(API_BASE + '/php/api_auth.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ action: 'lockout_status' })
+      });
+      const data = await res.json();
+      if (data && data.locked) {
+        startLoginLockout(
+          Number(data.retryAfterSeconds) || 0,
+          Number(data.lockedUntilEpoch) || 0,
+          Number(data.serverTimeEpoch) || 0
+        );
+      }
+    } catch (e) {
+      // The normal login submission will still enforce the server-side protection.
+    }
+  }
+
+  checkExistingIpLockout();
 });
