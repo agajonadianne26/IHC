@@ -1036,6 +1036,27 @@
     .status-badge.overdue { background: var(--accent-rose-bg); color: #9f1239; }
     .status-badge.overdue .dot { background: var(--accent-rose); }
 
+    .account-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .account-status-badge .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .account-status-badge.account-active { background: var(--accent-emerald-bg); color: #065f46; }
+    .account-status-badge.account-active .dot { background: var(--accent-emerald); }
+    .account-status-badge.account-finished { background: #eff6ff; color: #1d4ed8; }
+    .account-status-badge.account-finished .dot { background: #3b82f6; }
+    .account-status-badge.account-cancelled { background: #f1f5f9; color: #475569; }
+    .account-status-badge.account-cancelled .dot { background: #94a3b8; }
+    .account-status-badge.account-review { background: var(--accent-amber-bg); color: #92400e; }
+    .account-status-badge.account-review .dot { background: var(--accent-amber); }
+
     .notif-badge {
       display: inline-flex;
       align-items: center;
@@ -2228,6 +2249,10 @@
     html[data-theme="dark"] .row-status.danger,
     html[data-theme="dark"] .status-badge.overdue,
     html[data-theme="dark"] .notif-badge.failed { color: #fda4af; }
+    html[data-theme="dark"] .account-status-badge.account-active { background: rgba(16,185,129,0.16); color: #6ee7b7; }
+    html[data-theme="dark"] .account-status-badge.account-finished { background: rgba(59,130,246,0.16); color: #93c5fd; }
+    html[data-theme="dark"] .account-status-badge.account-cancelled { background: #232d4a; color: var(--text-secondary); }
+    html[data-theme="dark"] .account-status-badge.account-review { background: rgba(245,158,11,0.16); color: #fcd34d; }
 
     /* Scrollbars */
     html[data-theme="dark"] .table-scroll { scrollbar-color: #475569 #0d1526; }
@@ -2828,6 +2853,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
                 <tr>
                   <th>Client & Property</th>
                   <th>Contract ID</th>
+                  <th>Account Status</th>
                   <th>Payment Type</th>
                   <th>Outstanding Balance</th>
                   <th>Amount Due</th>
@@ -4196,7 +4222,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       });
       if (!data.length) {
         tableBody.innerHTML = `
-          <tr><td colspan="9">
+          <tr><td colspan="10">
             <div class="empty-state">
               <i data-lucide="search-x" style="width:40px;height:40px;"></i>
               <strong>No matching records</strong>
@@ -4217,6 +4243,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
           <tr>
             <td><div class="client-cell"><strong>${escapeHtml(row.client)}</strong><small>${escapeHtml(row.property)}</small></div></td>
             <td><span class="contract-id">${escapeHtml(row.id)}</span></td>
+            <td><span class="account-status-badge ${row.accountStatusClass}"><span class="dot"></span>${escapeHtml(row.accountStatus)}</span></td>
             <td style="font-size:12px;">${row.paymentType}</td>
             <td><span class="amount-due" style="color:#065f46;">${row.outstanding != null ? formatPHP(row.outstanding) : '\u2014'}</span></td>
             <td><span class="amount-due">${formatPHP(row.amount)}</span></td>
@@ -4319,6 +4346,12 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
 
     const mapClientToRow = (c) => {
       const pending = c.nextDueDate && c.nextStatus === 'Pending Payment';
+      const accountClass = String(c.accountClass || '').trim().toUpperCase();
+      const accountStatus = {
+        ONGOING: ['Active', 'account-active'],
+        FINISHED: ['Fully Paid', 'account-finished'],
+        CANCELLED: ['Cancelled', 'account-cancelled']
+      }[accountClass] || ['For Review', 'account-review'];
       // Once the downpayment is covered the backend advances the contract, so
       // the next payment shown becomes the client's installment.
       const paymentType = c.nextInstallmentNo != null
@@ -4329,6 +4362,8 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         id: c.accountCode,
         client: c.name,
         property: c.propertyAddress || c.accountCode,
+        accountStatus: accountStatus[0],
+        accountStatusClass: accountStatus[1],
         totalPrice: c.totalPrice,
         terms: c.terms,
         paymentType: paymentType,
