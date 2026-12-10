@@ -4516,6 +4516,41 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     startAcknowledgmentPoller();
 
     /* ==========================================
+       AUTO-SYNC — new / updated records from the Admin Import Table appear
+       without a manual refresh. Read-only pages only, never while a modal or
+       a data-entry form is open.
+    ========================================== */
+    const CONTRACT_SYNC_MS = 60 * 1000;
+    let contractSyncBusy = false;
+    async function syncAssignedAccounts() {
+      if (contractSyncBusy || document.hidden) return;
+      const active = document.querySelector('.view.active');
+      const view = active ? active.dataset.view : '';
+      if (view !== 'clients' && view !== 'payments') return;
+      if (document.querySelector('.modal-overlay.visible')) return;
+      const officerId = currentUser.officerId;
+      if (!officerId) return;
+      contractSyncBusy = true;
+      try {
+        const res = await fetch(API_BASE + '/php/api_dashboard.php?officerId=' + encodeURIComponent(officerId) + '&_=' + Date.now(), {
+          headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
+        });
+        const data = await res.json();
+        if (!data.success) return;
+        myContracts = (data.clients || []).map(mapClientToRow);
+        myTotalCollections = Number(data.totalCollections) || 0;
+        renderKPIs();
+        applyFilters();
+      } catch (e) {
+        // Server unreachable: keep the current view.
+      } finally {
+        contractSyncBusy = false;
+      }
+    }
+    setInterval(syncAssignedAccounts, CONTRACT_SYNC_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncAssignedAccounts(); });
+
+    /* ==========================================
        REMINDER TOAST
     ========================================== */
     // A reminder normally describes the next unpaid schedule row. When the

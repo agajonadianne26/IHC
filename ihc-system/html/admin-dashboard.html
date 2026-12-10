@@ -1788,6 +1788,67 @@
   html[data-theme="dark"] .btn-do-print:hover {
     background: linear-gradient(135deg, #f6d97f, #d4af37);
   }
+
+  /* ==========================================
+     IMPORT TABLE (admin-only)
+  ========================================== */
+  .ai-pad { padding: 18px 24px 22px; }
+  .ai-target { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  .ai-target > label,
+  .ai-template label { font-size: 11px; font-weight: 700; color: var(--text-secondary); display: flex; flex-direction: column; gap: 6px; }
+  .ai-target select,
+  .ai-template select,
+  .ai-select {
+    height: 36px; min-width: 160px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 0 10px; font-family: inherit; font-size: 12px; background: var(--bg-input); color: var(--text-primary);
+  }
+  .ai-template { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .ai-link { font-size: 12px; font-weight: 600; color: var(--accent-blue); text-decoration: none; display: inline-flex; align-items: center; gap: 5px; padding-bottom: 9px; }
+  .ai-link:hover { text-decoration: underline; }
+  .ai-drop {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    padding: 30px 20px; border: 2px dashed var(--border); border-radius: var(--radius);
+    background: var(--bg-input); color: var(--text-secondary); text-align: center; cursor: pointer;
+    transition: border-color var(--transition), background var(--transition);
+  }
+  .ai-drop:hover, .ai-drop.drag { border-color: var(--accent-emerald); background: var(--accent-emerald-bg); }
+  .ai-drop strong { font-size: 13px; color: var(--text-primary); }
+  .ai-drop small { font-size: 11px; }
+  .ai-drop input { display: none; }
+  .ai-status { min-height: 18px; margin-top: 12px; font-size: 12px; color: var(--text-secondary); }
+  .ai-status.ok { color: #047857; font-weight: 600; }
+  .ai-status.error { color: var(--accent-rose); font-weight: 600; }
+  .ai-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 24px; border-bottom: 1px solid var(--border); }
+  .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ai-chip { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--bg-main); color: var(--text-secondary); border: 1px solid var(--border); }
+  .ai-chip.ok { background: var(--accent-emerald-bg); color: #047857; border-color: #a7f3d0; }
+  .ai-chip.warn { background: var(--accent-amber-bg); color: #b45309; border-color: #fde68a; }
+  .ai-chip.bad { background: var(--accent-rose-bg); color: #be123c; border-color: #fecdd3; }
+  .ai-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ai-actions .btn-primary, .ai-actions .btn-secondary { white-space: nowrap; }
+  .ai-check { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+  .ai-recon { padding: 14px 24px 16px; border-bottom: 1px solid var(--border); background: var(--bg-input); }
+  .ai-recon-head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin-bottom: 10px; }
+  .ai-recon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .ai-recon-grid > div { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .ai-recon-grid span { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); font-weight: 700; }
+  .ai-recon-grid strong { font-size: 14px; }
+  .ai-table td { vertical-align: top; }
+  .ai-sub { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+  .ai-notes { max-width: 280px; font-size: 11px; color: var(--text-secondary); }
+  .ai-empty { text-align: center; padding: 24px; color: var(--text-muted); }
+  .ai-error { color: var(--accent-rose); }
+  .ai-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; background: var(--bg-main); border: 1px solid var(--border); color: var(--text-secondary); }
+  .ai-badge.ok { background: var(--accent-emerald-bg); color: #047857; border-color: #a7f3d0; }
+  .ai-badge.warn { background: var(--accent-amber-bg); color: #b45309; border-color: #fde68a; }
+  .ai-badge.bad { background: var(--accent-rose-bg); color: #be123c; border-color: #fecdd3; }
+  .ai-badge.muted { opacity: .7; }
+  .ai-num { font-weight: 700; }
+  .ai-num.ok { color: #047857; }
+  .ai-num.warn { color: #b45309; }
+  .ai-num.bad { color: #be123c; }
+  .ai-row-error { background: #fff7f8; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
     </style>
     <link rel="stylesheet" href="../css/soa.css?v=4">
   </head>
@@ -1841,6 +1902,10 @@
         <a class="sidebar-link" href="#" data-page="properties">
           <i data-lucide="building-2"></i>
           <span>Property Inventory</span>
+        </a>
+        <a class="sidebar-link" href="#" data-page="import">
+          <i data-lucide="file-spreadsheet"></i>
+          <span>Import Table</span>
         </a>
         <a class="sidebar-link" href="#" data-page="reports">
           <i data-lucide="bar-chart-3"></i>
@@ -2284,6 +2349,19 @@
               </table>
             </div>
           </div>
+        </section>
+
+        <!-- ============================
+             VIEW: IMPORT TABLE (admin only)
+        ============================= -->
+        <section class="view" data-view="import">
+          <div class="subhead">
+            <div>
+              <h2>Import Table</h2>
+              <p>Upload an Excel / CSV table once — validated rows are saved to the database and appear on the selected clerk's dashboard automatically.</p>
+            </div>
+          </div>
+          <div id="adminImportRoot"></div>
         </section>
 
         <!-- ============================
@@ -2855,6 +2933,8 @@
   <script src="../js/property-address.js?v=1"></script>
   <script src="../js/dues-report.js?v=30"></script>
   <script src="../js/admin-reports.js?v=5"></script>
+  <script src="../js/xlsx.full.min.js?v=1"></script>
+  <script src="../js/admin-import.js?v=1"></script>
   <script>
   'use strict';
 
@@ -3355,6 +3435,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       clients:       ['Clients', 'Client Directory \u2022 Ownership, Contracts & Payment Standing'],
       notifications: ['Notifications Log', 'SMS & Email Reminder Dispatch History'],
       properties:    ['Property Inventory', 'Master Property List • New Contract Autofill'],
+      import:        ['Import Table', 'Admin-only Excel / CSV import • Synced to clerk dashboards'],
       reports:       ['Reports', 'Generate & Export Collection Reports'],
       audit:         ['Audit Logs', 'Every posting and status change, with actor and timestamp'],
       settings:      ['Settings', 'System Configuration \u2022 Business Rules, SOA & Bank Rates']
@@ -3390,6 +3471,20 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
         localStorage.setItem(notificationsViewedKey, '1');
       }
       if (name === 'properties') loadPropertyUnits();
+      if (name === 'import') {
+        const host = document.getElementById('adminImportRoot');
+        if (host && window.IHCAdminImport) {
+          if (!host._imp) {
+            host._imp = window.IHCAdminImport.mount(host, {
+              apiBase: API_BASE,
+              adminId: String(currentUser.officerId || ''),
+              adminName: currentUser.name || 'Administrator'
+            });
+          } else {
+            host._imp.refresh();
+          }
+        }
+      }
       if (name === 'reports') {
         loadRemittances(); loadReconciliation(); loadForecast();
         // Dues & Performance: mount once, refresh on every visit so paid dues drop off.

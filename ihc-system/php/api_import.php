@@ -32,6 +32,13 @@ require_once __DIR__ . '/legacy-import.php';
  *   commit           same + overrides:{ "<n>": {include, email, phone, allowDuplicate, name, property, balance, monthly, firstDue} }
  *   incomplete       → this clerk's imported accounts still missing contact info
  *   complete_contact {contractId, email, phone}
+ *
+ * Admin Import Table (admin dashboard → Import Table):
+ *   The same preview/commit engine runs for an admin, but the accounts belong
+ *   to `targetOfficerId` (a clerk) instead of the admin. Admins may also call
+ *   `clerks` (target list) and `history` (import_history rows). Every commit
+ *   writes one import_history row recording the actor, target clerk, timestamp
+ *   and the imported / updated / skipped / rejected counts.
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -148,15 +155,65 @@ function imp_contact(array $ov, array $r): array {
     ];
 }
 
-/** Load the uploading clerk; they must exist, be a clerk, and have a code. */
+/**
+ * Load the requesting staff account. Clerks import their own accounts; an
+ * admin may import on behalf of a clerk (chosen with `targetOfficerId`).
+ */
 function imp_officer(PDO $pdo, string $officerId): array {
     if ($officerId === '') imp_fail('officerId is required.');
     $st = $pdo->prepare('SELECT id, full_name, role, officer_code FROM officers WHERE id = ? LIMIT 1');
     $st->execute([$officerId]);
     $o = $st->fetch();
     if (!$o) imp_fail('Your officer account was not found.', 403);
-    if (strtolower(trim((string)$o['role'])) !== 'clerk') imp_fail('Only clerk accounts can import their collection accounts.', 403);
+    $role = strtolower(trim((string)$o['role']));
+    if ($role !== 'clerk' && $role !== 'admin') imp_fail('Only staff accounts can import collection accounts.', 403);
     return $o;
+}
+
+/** The clerk an admin is importing for; must exist, be a clerk, and have a code. */
+function imp_target_clerk(PDO $pdo, string $officerId): array {
+    if ($officerId === '') imp_fail('Select the clerk who owns these accounts.');
+    $st = $pdo->prepare('SELECT id, full_name, role, officer_code FROM officers WHERE id = ? LIMIT 1');
+    $st->execute([$officerId]);
+    $o = $st->fetch();
+    if (!$o) imp_fail('That clerk account was not found.', 404);
+    if (strtolower(trim((string)$o['role'])) !== 'clerk') imp_fail('The import target must be a clerk account.', 400);
+    if (strtoupper(trim((string)($o['officer_code'] ?? ''))) === '') {
+        imp_fail('That clerk has no Officer Code yet. Set it in Employees → Edit Clerk first.');
+    }
+    return $o;
+}
+
+/** Best-effort one-row history entry for an import commit. */
+function imp_history(PDO $pdo, array $h): void {
+    try {
+        $pdo->prepare(
+            'INSERT INTO import_history
+                (batch_id, actor_id, actor_name, actor_role, officer_id, officer_name, file_name, cutoff_label,
+                 rows_total, imported, updated, skipped, rejected, payments_count, total_balance, total_collected,
+                 status, message)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+        )->execute([
+            $h['batchId'] ?? null,
+            (string)$h['actorId'],
+            (string)$h['actorName'],
+            (string)($h['actorRole'] ?? 'clerk'),
+            (string)$h['officerId'],
+            (string)($h['officerName'] ?? ''),
+            ($h['fileName'] ?? '') !== '' ? mb_substr((string)$h['fileName'], 0, 255) : null,
+            ($h['cutoffLabel'] ?? '') !== '' ? mb_substr((string)$h['cutoffLabel'], 0, 40) : null,
+            (int)($h['rowsTotal'] ?? 0),
+            (int)($h['imported'] ?? 0),
+            (int)($h['updated'] ?? 0),
+            (int)($h['skipped'] ?? 0),
+            (int)($h['rejected'] ?? 0),
+            (int)($h['payments'] ?? 0),
+            round((float)($h['totalBalance'] ?? 0), 2),
+            round((float)($h['totalCollected'] ?? 0), 2),
+            (string)($h['status'] ?? 'COMMITTED'),
+            isset($h['message']) ? (string)$h['message'] : null,
+        ]);
+    } catch (Throwable $e) { /* history is best-effort; the import already committed */ }
 }
 
 /**
@@ -951,7 +1008,72 @@ try {
     if (!is_array($data)) imp_fail('Invalid JSON request.');
 
     $action = (string)($data['action'] ?? '');
-    $officer = imp_officer($pdo, trim((string)($data['officerId'] ?? '')));
+    $actor = imp_officer($pdo, trim((string)($data['officerId'] ?? '')));
+    $actorId = (string)$actor['id'];
+    $actorName = (string)$actor['full_name'];
+    $isAdminActor = strtolower(trim((string)$actor['role'])) === 'admin';
+
+    // ---- Admin Import Table: support data --------------------------------
+    if ($isAdminActor && $action === 'clerks') {
+        $list = array_map(fn($r) => [
+            'id' => (string)$r['id'],
+            'name' => (string)$r['full_name'],
+            'code' => (string)($r['officer_code'] ?? ''),
+        ], $pdo->query("SELECT id, full_name, officer_code FROM officers WHERE role = 'clerk' ORDER BY full_name")->fetchAll());
+        echo json_encode(['success' => true, 'clerks' => $list]);
+        exit;
+    }
+
+    // Import history (who imported, when, and the row counts) — admin only.
+    if ($isAdminActor && $action === 'history') {
+        ihc_ensure_import_history($pdo);
+        $limit = max(1, min(500, (int)($data['limit'] ?? 200)));
+        $where = '';
+        $params = [];
+        $targetFilter = trim((string)($data['targetOfficerId'] ?? ''));
+        if ($targetFilter !== '') { $where = ' WHERE officer_id = ?'; $params[] = $targetFilter; }
+        $st = $pdo->prepare('SELECT * FROM import_history' . $where . ' ORDER BY id DESC LIMIT ' . $limit);
+        $st->execute($params);
+        $rows = array_map(fn($h) => [
+            'id' => (int)$h['id'],
+            'batchId' => $h['batch_id'] !== null ? (int)$h['batch_id'] : null,
+            'actorId' => (string)$h['actor_id'],
+            'actorName' => (string)$h['actor_name'],
+            'actorRole' => (string)$h['actor_role'],
+            'officerId' => (string)$h['officer_id'],
+            'officerName' => (string)($h['officer_name'] ?? ''),
+            'fileName' => (string)($h['file_name'] ?? ''),
+            'cutoffLabel' => (string)($h['cutoff_label'] ?? ''),
+            'rowsTotal' => (int)$h['rows_total'],
+            'imported' => (int)$h['imported'],
+            'updated' => (int)$h['updated'],
+            'skipped' => (int)$h['skipped'],
+            'rejected' => (int)$h['rejected'],
+            'payments' => (int)$h['payments_count'],
+            'totalBalance' => (float)$h['total_balance'],
+            'totalCollected' => (float)$h['total_collected'],
+            'status' => (string)$h['status'],
+            'message' => (string)($h['message'] ?? ''),
+            'createdAt' => (string)$h['created_at'],
+        ], $st->fetchAll());
+        echo json_encode(['success' => true, 'history' => $rows]);
+        exit;
+    }
+
+    // Clerk accounts cannot use the administrator's Import Table endpoints.
+    if (!$isAdminActor && in_array($action, ['clerks', 'history'], true)) {
+        imp_fail('Administrator access is required for the Import Table.', 403);
+    }
+
+    // An admin imports on behalf of a clerk; a clerk imports their own rows.
+    if ($isAdminActor) {
+        if (!in_array($action, ['preview', 'commit'], true)) {
+            imp_fail('That action is available only from the assigned clerk dashboard.', 403);
+        }
+        $officer = imp_target_clerk($pdo, trim((string)($data['targetOfficerId'] ?? '')));
+    } else {
+        $officer = $actor;
+    }
     $officerId = (string)$officer['id'];
 
     if ($action === 'incomplete') {
@@ -1172,7 +1294,7 @@ try {
                 $pdo->exec('DELETE FROM contracts WHERE import_batch_id = ' . $batchId);
             }
             $pdo->prepare("UPDATE import_batches SET status = 'UNDONE', undone_at = NOW() WHERE id = ?")->execute([$batchId]);
-            imp_audit($pdo, 'contracts.import_undone', $officerId, (string)$officer['full_name'],
+            imp_audit($pdo, 'contracts.import_undone', $actorId, $actorName,
                 ['batchId' => $batchId, 'contracts' => count($ids), 'payments' => $removedPayments]);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -1187,7 +1309,7 @@ try {
         $batch = imp_batch($pdo, (int)($data['batchId'] ?? 0), $officerId);
         if ($batch['status'] !== 'FOR_VERIFICATION') imp_fail('This batch is not waiting for verification.', 409);
         $pdo->prepare("UPDATE import_batches SET status = 'CONFIRMED', confirmed_at = NOW() WHERE id = ?")->execute([(int)$batch['id']]);
-        imp_audit($pdo, 'contracts.import_confirmed', $officerId, (string)$officer['full_name'],
+        imp_audit($pdo, 'contracts.import_confirmed', $actorId, $actorName,
             ['batchId' => (int)$batch['id'], 'contracts' => (int)$batch['contracts_count']]);
         echo json_encode(['success' => true, 'message' => 'Batch #' . $batch['id'] . ' confirmed. Its accounts are now final and reminders are enabled.']);
         exit;
@@ -1396,6 +1518,10 @@ try {
 
     // DDL commits implicitly in MySQL, so self-heal tables before the transaction.
     if ($toUpdate) ihc_ensure_month_snapshots($pdo);
+    ihc_ensure_import_history($pdo);
+    $fileLabel = $fileName;
+    $rejectedRows = 0;
+    foreach ($result['rows'] as $r) { if (($r['level'] ?? '') === 'error') $rejectedRows++; }
 
     $pdo->beginTransaction();
     try {
@@ -1411,19 +1537,46 @@ try {
                 $pdo->prepare(
                     'INSERT INTO audit_logs (action, contract_id, from_status, to_status, actor_id, actor_name, details)
                      VALUES (?,?,?,?,?,?,?)'
-                )->execute(['contracts.import_updated', null, null, null, $officerId, (string)$officer['full_name'],
+                )->execute(['contracts.import_updated', null, null, null, $actorId, $actorName,
                     json_encode(['cutoff' => $result['cutoff']['label'], 'file' => $fileName, 'accounts' => $updated], JSON_UNESCAPED_UNICODE)]);
             } catch (Throwable $e) { /* audit is best-effort */ }
         }
 
         if (!$toImport) {
-            $pdo->commit();
             $nu = count($updated);
+            $updBalance = 0.0;
+            $updCollected = 0.0;
+            foreach ($toUpdate as $r) {
+                $updBalance += (float)($r['openingBalance'] ?? 0);
+                if (!empty($r['payment'])) $updCollected += (float)$r['payment']['amount'];
+            }
+            imp_history($pdo, [
+                'batchId' => null,
+                'actorId' => $actorId,
+                'actorName' => $actorName,
+                'actorRole' => $isAdminActor ? 'admin' : 'clerk',
+                'officerId' => $officerId,
+                'officerName' => (string)$officer['full_name'],
+                'fileName' => $fileName,
+                'cutoffLabel' => $result['cutoff']['label'],
+                'rowsTotal' => count($result['rows']),
+                'imported' => 0,
+                'updated' => $nu,
+                'skipped' => count($skipped),
+                'rejected' => $rejectedRows,
+                'payments' => $updatePayments,
+                'totalBalance' => $updBalance,
+                'totalCollected' => $updCollected,
+                'status' => 'COMMITTED',
+                'message' => $nu . ' existing account(s) updated from the Excel.',
+            ]);
+            $pdo->commit();
             echo json_encode([
                 'success' => true,
                 'message' => $nu . ' existing account' . ($nu === 1 ? '' : 's') . ' updated from the Excel (balance, monthly and collection).',
                 'batchId' => null, 'imported' => 0, 'updated' => $nu,
                 'payments' => $updatePayments, 'incomplete' => 0, 'unitsCreated' => 0,
+                'skipped' => count($skipped), 'rejected' => $rejectedRows,
             ]);
             exit;
         }
@@ -1469,8 +1622,8 @@ try {
             // preview override) is stamped on the new account and audited.
             if (!empty($r['accountClass'])) {
                 $pdo->prepare("UPDATE contracts SET account_class = ?, account_class_source = 'manual', account_class_at = NOW(), account_class_by = ? WHERE id = ?")
-                    ->execute([$r['accountClass'], $officerId, $contractId]);
-                imp_audit($pdo, 'account.status_set', $officerId, (string)$officer['full_name'], [
+                    ->execute([$r['accountClass'], $actorId, $contractId]);
+                imp_audit($pdo, 'account.status_set', $actorId, $actorName, [
                     'contractId' => $contractId, 'status' => $r['accountClass'], 'source' => 'import override'
                 ]);
             }
@@ -1546,7 +1699,7 @@ try {
             $pdo->prepare(
                 'INSERT INTO audit_logs (action, contract_id, from_status, to_status, actor_id, actor_name, details)
                  VALUES (?,?,?,?,?,?,?)'
-            )->execute(['contracts.imported', null, null, null, $officerId, (string)$officer['full_name'], json_encode([
+            )->execute(['contracts.imported', null, null, null, $actorId, $actorName, json_encode([
                 'batchId' => $batchId,
                 'cutoff' => $result['cutoff']['label'],
                 'imported' => $imported,
@@ -1554,6 +1707,27 @@ try {
                 'incomplete' => $incomplete,
             ])]);
         } catch (Throwable $e) { /* audit is best-effort */ }
+
+        imp_history($pdo, [
+            'batchId' => $batchId,
+            'actorId' => $actorId,
+            'actorName' => $actorName,
+            'actorRole' => $isAdminActor ? 'admin' : 'clerk',
+            'officerId' => $officerId,
+            'officerName' => (string)$officer['full_name'],
+            'fileName' => $fileName,
+            'cutoffLabel' => $result['cutoff']['label'],
+            'rowsTotal' => count($result['rows']),
+            'imported' => $imported,
+            'updated' => count($updated),
+            'skipped' => count($skipped),
+            'rejected' => $rejectedRows,
+            'payments' => $paymentsAdded + $updatePayments,
+            'totalBalance' => $totalBalance,
+            'totalCollected' => $totalCollected,
+            'status' => 'FOR_VERIFICATION',
+            'message' => $imported . ' imported, ' . count($updated) . ' updated.',
+        ]);
 
         $pdo->commit();
     } catch (Throwable $e) {
@@ -1572,6 +1746,8 @@ try {
         'payments' => $paymentsAdded + $updatePayments,
         'incomplete' => $incomplete,
         'unitsCreated' => $unitsCreated,
+        'skipped' => count($skipped),
+        'rejected' => $rejectedRows,
     ]);
 } catch (Throwable $e) {
     http_response_code(500);
