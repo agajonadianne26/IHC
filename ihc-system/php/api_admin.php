@@ -807,18 +807,21 @@ try {
             // here would show ₱0 in any month without projections (e.g. a
             // November-only workbook viewed in December).
             // On hold = imported without a monthly amount (no schedule yet).
-            // Counted only when it still carries a floating balance: a
-            // needs-monthly contract with no TCP (or already fully paid)
-            // contributes ₱0, and the modal lists accounts with
-            // needsMonthly > 0.009 — so the card count and the modal rows
-            // describe the same accounts. The balance is added either way
-            // (a zero addition changes nothing).
+            // The floating amount is the account's AR balance (net TCP), NOT
+            // what is still outstanding after payments: the collection
+            // workbook's floating figure is the raw balance, so subtracting
+            // posted payments made the card smaller than the Excel by exactly
+            // those payments. Counted only when the balance is above zero (a
+            // needs-monthly contract with no TCP contributes ₱0), so the card
+            // count and the modal rows (needsMonthly > 0.009) describe the
+            // same accounts.
             if (!empty($c['needs_monthly'])) {
-                if ((float)$built['outstanding'] > 0.009) {
+                $floating = max(0.0, (float)$c['total_contract_price'] - max(0.0, (float)($c['discount_amount'] ?? 0)));
+                if ($floating > 0.009) {
                     $k['needsMonthlyCount']++; $totals['needsMonthlyCount']++;
                 }
-                $k['needsMonthlyBalance'] += (float)$built['outstanding']; $totals['needsMonthlyBalance'] += (float)$built['outstanding'];
-                $accounts[$akey]['needsMonthly'] += (float)$built['outstanding'];
+                $k['needsMonthlyBalance'] += $floating; $totals['needsMonthlyBalance'] += $floating;
+                $accounts[$akey]['needsMonthly'] += $floating;
             }
             $proj = json_decode((string)($c['legacy_projection'] ?? ''), true);
             if (is_array($proj) && $proj) {
