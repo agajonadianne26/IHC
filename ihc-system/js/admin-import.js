@@ -176,6 +176,15 @@
       });
       host.querySelector('#aiMonth').addEventListener('change', syncTemplate);
       host.querySelector('#aiYear').addEventListener('change', syncTemplate);
+      host.querySelector('#aiClerk').addEventListener('change', function () {
+        // A preview belongs to the clerk(s) chosen when it was validated.
+        // Changing the target must not let the old rows be committed under
+        // a different clerk.
+        if (state.payload && !state.busy) {
+          resetPreview();
+          status('Clerk changed — choose the file again to preview.', '');
+        }
+      });
       host.querySelector('#aiFilter').addEventListener('change', function (e) { state.filter = e.target.value; renderRows(); });
       host.querySelector('#aiSelectAll').addEventListener('change', function (e) {
         var on = e.target.checked;
@@ -676,13 +685,21 @@
           ? 'Import complete for ' + ok.length + ' clerk' + (ok.length === 1 ? '' : 's') + ' (' + clerkNames + '): '
             + (parts.join(', ') || 'nothing to save') + '. The accounts are now on their dashboards.'
           : 'Nothing was imported.';
-        resetPreview();
         loadHistory();
         if (failed.length) {
+          // Keep the preview open so the failed rows can be retried. Rows that
+          // already committed are unticked (and would be no-change updates if
+          // sent again anyway).
+          ok.forEach(function (res) {
+            var g = (state.groups || []).filter(function (x) { return String(x.clerk.id) === String(res.clerk.id); })[0];
+            if (g) (g.data.rows || []).forEach(function (r) { if (r.level !== 'error') rowState(r).include = false; });
+          });
+          if (state.data) { renderRows(); renderSummary(); }
           var names = failed.map(function (r) { return r.clerk.name + ': ' + (r.error.message || 'failed'); }).join(' | ');
           status(msg + ' Failed — ' + names, 'error');
           toast('Some clerks were not imported: ' + names, 'info');
         } else {
+          resetPreview();
           status(msg, 'ok');
           toast(msg, 'success');
         }

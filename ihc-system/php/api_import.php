@@ -1532,6 +1532,9 @@ try {
             $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, $fileLabel);
             $updated[] = $res;
             if ($res['paymentAdded']) $updatePayments++;
+            // History counts the whole file, so mix-in the updated accounts too.
+            $totalBalance += (float)($r['openingBalance'] ?? 0);
+            if (!empty($r['payment'])) $totalCollected += (float)$r['payment']['amount'];
         }
         if ($updated) {
             try {

@@ -4540,7 +4540,9 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         myContracts = (data.clients || []).map(mapClientToRow);
         myTotalCollections = Number(data.totalCollections) || 0;
         renderKPIs();
+        populatePropertyFilter();
         applyFilters();
+        if (view === 'payments') renderPostingQueue();
       } catch (e) {
         // Server unreachable: keep the current view.
       } finally {
