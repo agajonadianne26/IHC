@@ -479,8 +479,10 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         $terms = 0;
         if ($balance !== null && $balance > 0.009 && $monthly > 0.009) {
             $terms = max(1, (int)ceil(round($balance / $monthly, 6)));
-            if ($terms > 600) { $errors[] = 'Balance ÷ monthly is ' . $terms . ' months — correct the balance or the monthly amount.'; $soft++; }
-            elseif ($terms > 360) $issues[] = 'Very long remaining term (' . $terms . ' months) — check if the balance includes a bank/Pag-IBIG loan.';
+            // A long balance ÷ monthly ratio is only a warning: many imported
+            // accounts carry a loan/balance that is not meant to be spread over
+            // the monthly dues. It must not turn into "Needs monthly".
+            if ($terms > 360) $issues[] = 'Very long remaining term (' . $terms . ' months) — check if the balance includes a bank/Pag-IBIG loan.';
         }
 
         // Collection already recorded for the cutoff month.
@@ -578,7 +580,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             }
         }
 
-        // Blocked only by a missing monthly / balance (or an impossible term):
+        // Blocked only by a missing monthly or balance:
         // still imported so the account and its Excel balance are in the
         // system, but flagged "Needs monthly" — no schedule, dues or reminders
         // until the clerk enters the amounts (Import page or Fix box).
@@ -1060,7 +1062,6 @@ try {
         if ($phone === null) imp_fail('Cellphone number must be an 11-digit mobile number (09XXXXXXXXX).');
         $balance = round($balance, 2); $monthly = round($monthly, 2);
         $terms = max(1, (int)ceil(round($balance / $monthly, 6)));
-        if ($terms > 600) imp_fail('Balance ÷ monthly is ' . $terms . ' months — check the amounts.');
         [$fy, $fm, $fd] = array_map('intval', explode('-', $firstDue));
         $startDate = imp_ymd($fy, $fm - 1, $fd);
 
