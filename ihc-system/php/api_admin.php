@@ -20,12 +20,13 @@ header('Access-Control-Allow-Headers: Content-Type, Accept');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 
 // This endpoint is read-only apart from explicit admin write actions:
-// `reassign` moves a contract between clerks, and the `staff_*` actions
+// `reassign` moves a contract between clerks, `assign_unassigned` gives accounts
+// that have no clerk yet to one clerk (admin only), and the `staff_*` actions
 // manage clerk accounts. Payments are only ever written by post-payment.php.
 // Admin-only authorization for the staff actions runs below against officers.
 if ($_SERVER['REQUEST_METHOD'] !== 'GET'
     && !($_SERVER['REQUEST_METHOD'] === 'POST'
-        && in_array((string)($_GET['action'] ?? ''), ['reassign', 'staff_create', 'staff_update', 'staff_delete'], true))) {
+        && in_array((string)($_GET['action'] ?? ''), ['reassign', 'assign_unassigned', 'staff_create', 'staff_update', 'staff_delete'], true))) {
     http_response_code(405);
     echo json_encode(['success' => false, 'message' => 'Method not allowed']);
     exit;
@@ -419,6 +420,104 @@ try {
             'success' => true,
             'message' => 'Clerk account updated for ' . $fullName . '.',
         ]);
+        exit;
+    }
+
+    // ---- Assign accounts that have no clerk yet (admin only) ---------
+    // Takes a list of contract ids and ONE clerk. Only accounts that are really
+    // unassigned (empty officer_id, or an officer_id that no longer exists) are
+    // touched; anything that already has a clerk is skipped, so a stale list in
+    // the browser can never move somebody else's account.
+    if ($action === 'assign_unassigned') {
+        $actorId   = trim((string)($jsonInput['actorId'] ?? ''));
+        $actorName = trim((string)($jsonInput['actorName'] ?? ''));
+        $toOfficer = trim((string)($jsonInput['officerId'] ?? ''));
+
+        $actorStmt = $pdo->prepare('SELECT id, full_name, role FROM officers WHERE id = ? LIMIT 1');
+        $actorStmt->execute([$actorId]);
+        $actor = $actorStmt->fetch();
+        if (!$actor || strtolower(trim((string)$actor['role'])) !== 'admin') {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Only an administrator can assign accounts to a clerk.']);
+            exit;
+        }
+        if ($actorName === '') $actorName = (string)$actor['full_name'];
+
+        $ids = [];
+        foreach ((array)($jsonInput['contractIds'] ?? []) as $v) {
+            $n = (int)$v;
+            if ($n > 0) $ids[$n] = $n;
+        }
+        $ids = array_values($ids);
+        if (!$ids || $toOfficer === '') {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Choose at least one account and a clerk.']);
+            exit;
+        }
+        if (count($ids) > 2000) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Too many accounts at once (max 2000). Assign them in smaller batches.']);
+            exit;
+        }
+
+        $tStmt = $pdo->prepare('SELECT id, full_name, role FROM officers WHERE id = ? LIMIT 1');
+        $tStmt->execute([$toOfficer]);
+        $targetOfficer = $tStmt->fetch();
+        if (!$targetOfficer || strtolower(trim((string)$targetOfficer['role'])) !== 'clerk') {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Choose a clerk to assign these accounts to.']);
+            exit;
+        }
+
+        $validOfficers = [];
+        foreach ($pdo->query('SELECT id FROM officers') as $o) $validOfficers[trim((string)$o['id'])] = true;
+
+        $assigned = 0;
+        $skipped = 0;
+        $pdo->beginTransaction();
+        try {
+            $in = implode(',', array_fill(0, count($ids), '?'));
+            $sel = $pdo->prepare('SELECT id, client_name, officer_id FROM contracts WHERE id IN (' . $in . ')');
+            $sel->execute($ids);
+            $found = [];
+            foreach ($sel->fetchAll() as $row) $found[(int)$row['id']] = $row;
+
+            $upd = $pdo->prepare('UPDATE contracts SET officer_id = ? WHERE id = ?');
+            $log = $pdo->prepare(
+                'INSERT INTO audit_logs (action, contract_id, from_status, to_status, actor_id, actor_name, details)
+                 VALUES (?,?,?,?,?,?,?)'
+            );
+            foreach ($ids as $cid) {
+                $row = $found[$cid] ?? null;
+                if (!$row) { $skipped++; continue; }
+                $cur = trim((string)($row['officer_id'] ?? ''));
+                if ($cur !== '' && isset($validOfficers[$cur])) { $skipped++; continue; } // already has a clerk
+                $upd->execute([$toOfficer, $cid]);
+                $log->execute([
+                    'contract.reassigned',
+                    $cid,
+                    $cur !== '' ? $cur : null,
+                    $toOfficer,
+                    $actorId !== '' ? $actorId : null,
+                    $actorName !== '' ? $actorName : null,
+                    json_encode([
+                        'client' => (string)$row['client_name'],
+                        'from'   => $cur,
+                        'to'     => (string)$targetOfficer['full_name'],
+                        'bulk'   => true,
+                    ]),
+                ]);
+                $assigned++;
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+
+        $msg = $assigned . ' account' . ($assigned === 1 ? '' : 's') . ' assigned to ' . (string)$targetOfficer['full_name'] . '.';
+        if ($skipped > 0) $msg .= ' ' . $skipped . ' skipped (already had a clerk or not found).';
+        echo json_encode(['success' => true, 'assigned' => $assigned, 'skipped' => $skipped, 'message' => $msg]);
         exit;
     }
 
