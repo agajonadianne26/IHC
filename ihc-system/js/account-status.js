@@ -127,7 +127,7 @@
         '<div data-el="note" class="as-note" role="status"></div>' +
         '<div class="as-scroll"><table class="as-table"><thead><tr>' +
           '<th>Account</th><th>Client</th><th>Property</th><th class="num">Balance</th><th class="num">Collected</th><th>Last payment</th><th>Remarks</th><th>Updated</th>' +
-          (status === 'REVIEW' ? '<th>Set status</th>' : '') +
+          (status === 'REVIEW' ? '<th>Set remarks</th>' : '') +
         '</tr></thead><tbody data-el="body"></tbody></table></div>' +
         '<div data-el="pager"></div>' +
       '</div>';
