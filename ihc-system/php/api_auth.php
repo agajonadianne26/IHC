@@ -40,7 +40,7 @@ try {
 }
 
 
-// Brute-force protection: lock an email and IP after repeated failures.
+// Brute-force protection: IP-only tracking is shared by admin, clerk, and client logins.
 try {
     $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (
         subject VARCHAR(255) NOT NULL,
@@ -55,33 +55,41 @@ try {
 
 function loginAttemptIp(): string
 {
+    // REMOTE_ADDR is the only server-observed address and cannot be spoofed
+    // through browser headers such as X-Forwarded-For.
     $ip = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
     return $ip !== '' ? $ip : 'unknown';
 }
 
 function loginAttemptSubjects(string $email): array
 {
-    return [
-        'email:' . strtolower($email),
-        'ip:' . loginAttemptIp(),
-    ];
+    // Deliberately IP-only: switching role portals must not bypass the lockout.
+    // The email parameter is retained for backwards compatibility with callers.
+    return ['ip:' . loginAttemptIp()];
 }
 
 function loginAttemptLocked(PDO $pdo, string $subject): ?int
 {
-    $stmt = $pdo->prepare('SELECT failed_attempts, locked_until FROM login_attempts WHERE subject = ? LIMIT 1');
+    $stmt = $pdo->prepare(
+        'SELECT failed_attempts,
+                UNIX_TIMESTAMP(locked_until) AS locked_until_epoch,
+                UNIX_TIMESTAMP(NOW()) AS server_epoch
+         FROM login_attempts
+         WHERE subject = ? LIMIT 1'
+    );
     $stmt->execute([$subject]);
     $row = $stmt->fetch();
-    if (!$row || $row['locked_until'] === null) return null;
+    if (!$row || $row['locked_until_epoch'] === null) return null;
 
-    $lockedUntil = strtotime((string)$row['locked_until']);
-    if ($lockedUntil === false || $lockedUntil <= time()) {
+    $lockedUntil = (int)$row['locked_until_epoch'];
+    $serverTime = (int)$row['server_epoch'];
+    if ($lockedUntil <= $serverTime) {
         $clear = $pdo->prepare('UPDATE login_attempts SET locked_until = NULL WHERE subject = ?');
         $clear->execute([$subject]);
         return null;
     }
 
-    return max(1, $lockedUntil - time());
+    return max(1, $lockedUntil - $serverTime);
 }
 
 function loginAttemptCheck(PDO $pdo, array $subjects): ?int
@@ -96,31 +104,18 @@ function loginAttemptCheck(PDO $pdo, array $subjects): ?int
 
 function loginAttemptServerTime(PDO $pdo, ?array $subjects = null): array
 {
-    $serverTime = (int)$pdo->query(
-        'SELECT UNIX_TIMESTAMP(NOW())'
-    )->fetchColumn();
-
+    $serverTime = (int)$pdo->query('SELECT UNIX_TIMESTAMP(NOW())')->fetchColumn();
     $subjects = $subjects ?: ['ip:' . loginAttemptIp()];
     $remaining = loginAttemptCheck($pdo, $subjects);
-
     $lockedUntilEpoch = null;
 
     if ($remaining !== null) {
         foreach ($subjects as $subject) {
-            $stmt = $pdo->prepare(
-                'SELECT UNIX_TIMESTAMP(locked_until)
-                 FROM login_attempts
-                 WHERE subject = ?
-                 LIMIT 1'
-            );
-
+            $stmt = $pdo->prepare('SELECT UNIX_TIMESTAMP(locked_until) FROM login_attempts WHERE subject = ? LIMIT 1');
             $stmt->execute([$subject]);
             $epoch = (int)$stmt->fetchColumn();
-
             if ($epoch > 0) {
-                $lockedUntilEpoch = $lockedUntilEpoch === null
-                    ? $epoch
-                    : max($lockedUntilEpoch, $epoch);
+                $lockedUntilEpoch = $lockedUntilEpoch === null ? $epoch : max($lockedUntilEpoch, $epoch);
             }
         }
     }
@@ -132,64 +127,64 @@ function loginAttemptServerTime(PDO $pdo, ?array $subjects = null): array
     ];
 }
 
-
 function loginAttemptFailed(PDO $pdo, array $subjects): void
 {
     foreach ($subjects as $subject) {
+        $pdo->beginTransaction();
+        try {
+            $insert = $pdo->prepare('INSERT IGNORE INTO login_attempts (subject, failed_attempts, locked_until) VALUES (?, 0, NULL)');
+            $insert->execute([$subject]);
 
-        $stmt = $pdo->prepare(
-            'SELECT failed_attempts, locked_until
-             FROM login_attempts
-             WHERE subject = ?
-             LIMIT 1'
-        );
+            $select = $pdo->prepare(
+                'SELECT failed_attempts,
+                        UNIX_TIMESTAMP(locked_until) AS locked_until_epoch,
+                        UNIX_TIMESTAMP(NOW()) AS server_epoch
+                 FROM login_attempts
+                 WHERE subject = ? LIMIT 1 FOR UPDATE'
+            );
+            $select->execute([$subject]);
+            $row = $select->fetch();
 
-        $stmt->execute([$subject]);
-        $row = $stmt->fetch();
+            $failed = 1;
+            if ($row) {
+                $current = (int)$row['failed_attempts'];
+                $lockedUntil = $row['locked_until_epoch'] !== null
+                    ? (int)$row['locked_until_epoch']
+                    : null;
+                $serverTime = (int)$row['server_epoch'];
 
-        $failed = 1;
+                if ($lockedUntil !== null && $lockedUntil > $serverTime) {
+                    $failed = max(1, $current);
+                } else {
+                    $failed = min(100000, $current + 1);
+                }
+            }
 
-        if ($row) {
-            $lockedUntil = $row['locked_until'] !== null
-                ? strtotime((string)$row['locked_until'])
-                : null;
+            $failed = min(5, $failed);
 
-            $failed = $lockedUntil !== null && $lockedUntil > time()
-                ? (int)$row['failed_attempts']
-                : ((int)$row['failed_attempts'] >= 5
-                    ? 1
-                    : (int)$row['failed_attempts'] + 1);
+            if ($failed === 3) {
+                $lockedUntilSql = 'DATE_ADD(NOW(), INTERVAL 120 SECOND)';
+            } elseif ($failed === 4) {
+                $lockedUntilSql = 'DATE_ADD(NOW(), INTERVAL 180 SECOND)';
+            } elseif ($failed >= 5) {
+                $lockedUntilSql = 'DATE_ADD(NOW(), INTERVAL 300 SECOND)';
+            } else {
+                $lockedUntilSql = 'NULL';
+            }
+
+            $update = $pdo->prepare(
+                'UPDATE login_attempts
+                 SET failed_attempts = ?, locked_until = ' . $lockedUntilSql . '
+                 WHERE subject = ?'
+            );
+            $update->execute([$failed, $subject]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
         }
-
-        // Escalating cooldown policy:
-        // 1st–2nd attempts: No cooldown
-        // 3rd attempt: 2 minutes
-        // 4th attempt: 3 minutes
-        // 5th+ attempts: 5 minutes maximum
-
-        if ($failed === 3) {
-            $lockedUntilSql = 'DATE_ADD(NOW(), INTERVAL 120 SECOND)';
-        } elseif ($failed === 4) {
-            $lockedUntilSql = 'DATE_ADD(NOW(), INTERVAL 180 SECOND)';
-        } elseif ($failed >= 5) {
-            $lockedUntilSql = 'DATE_ADD(NOW(), INTERVAL 300 SECOND)';
-        } else {
-            $lockedUntilSql = 'NULL';
-        }
-
-        $stmt = $pdo->prepare(
-            'INSERT INTO login_attempts
-                (subject, failed_attempts, locked_until)
-             VALUES (?, ?, ' . $lockedUntilSql . ')
-             ON DUPLICATE KEY UPDATE
-                failed_attempts = VALUES(failed_attempts),
-                locked_until = VALUES(locked_until)'
-        );
-
-        $stmt->execute([$subject, $failed]);
     }
 }
-
 
 function loginAttemptSuccess(PDO $pdo, array $subjects): void
 {
