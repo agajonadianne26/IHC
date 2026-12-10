@@ -1851,28 +1851,6 @@
           <span>Audit Logs</span>
         </a>
 
-        <div class="sidebar-section-label">Accounts</div>
-        <a class="sidebar-link" href="#" data-page="acct-active">
-          <i data-lucide="layers"></i>
-          <span>Active Accounts</span>
-        </a>
-        <a class="sidebar-link" href="#" data-page="acct-finished">
-          <i data-lucide="circle-check-big"></i>
-          <span>Fully Paid Accounts</span>
-        </a>
-        <a class="sidebar-link" href="#" data-page="acct-cancelled">
-          <i data-lucide="circle-x"></i>
-          <span>Cancelled Accounts</span>
-        </a>
-        <a class="sidebar-link" href="#" data-page="acct-review">
-          <i data-lucide="flag"></i>
-          <span>For Review</span>
-        </a>
-        <a class="sidebar-link" href="#" data-page="acct-upload">
-          <i data-lucide="file-check-2"></i>
-          <span>Update Account Status</span>
-        </a>
-
         <div class="sidebar-section-label">System</div>
         <a class="sidebar-link" href="#" data-page="requests">
         <i data-lucide="key-round"></i>
@@ -2423,16 +2401,6 @@
         </section>
 
         <!-- ============================
-             VIEWS: ACCOUNT STATUS (same module as the clerk ACCOUNTS pages;
-             the server lets an admin see and set every account)
-        ============================= -->
-        <section class="view" data-view="acct-active"><div class="table-section" style="padding:18px 20px 22px;"><div id="acctActive"></div></div></section>
-        <section class="view" data-view="acct-finished"><div class="table-section" style="padding:18px 20px 22px;"><div id="acctFinished"></div></div></section>
-        <section class="view" data-view="acct-cancelled"><div class="table-section" style="padding:18px 20px 22px;"><div id="acctCancelled"></div></div></section>
-        <section class="view" data-view="acct-review"><div class="table-section" style="padding:18px 20px 22px;"><div id="acctReview"></div></div></section>
-        <section class="view" data-view="acct-upload"><div id="acctUpload"></div></section>
-
-        <!-- ============================
              VIEW: EMPLOYEES
         ============================= -->
         <section class="view" data-view="clerks">
@@ -2887,9 +2855,6 @@
   <script src="../js/property-address.js?v=1"></script>
   <script src="../js/dues-report.js?v=30"></script>
   <script src="../js/admin-reports.js?v=5"></script>
-  <script src="../js/account-status.js?v=3"></script>
-  <!-- SheetJS: reads the collection workbook in the browser for Update Account Status -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script>
   'use strict';
 
@@ -3392,11 +3357,6 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       properties:    ['Property Inventory', 'Master Property List • New Contract Autofill'],
       reports:       ['Reports', 'Generate & Export Collection Reports'],
       audit:         ['Audit Logs', 'Every posting and status change, with actor and timestamp'],
-      'acct-active':   ['Active Accounts', 'Accounts marked ONGOING in the REMARKS column'],
-      'acct-finished': ['Fully Paid Accounts', 'Accounts marked FULLY PAID in the REMARKS column'],
-      'acct-cancelled':['Cancelled Accounts', 'Accounts marked CANCELLED in the REMARKS column'],
-      'acct-review':   ['For Review', 'Blank or unrecognized REMARKS • set the status and remarks by hand'],
-      'acct-upload':   ['Update Account Status', 'Upload an Excel / CSV and sort accounts by their REMARKS'],
       settings:      ['Settings', 'System Configuration \u2022 Business Rules, SOA & Bank Rates']
     };
 
@@ -3441,21 +3401,6 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       }
       if (name === 'audit') loadAuditLogs();
       if (name === 'requests') loadPasswordRequests();
-      // Account status pages: mount once, refresh on every visit. Admin sees
-      // every account (the API scopes ownership by role server-side).
-      const acctPages = { 'acct-active': ['acctActive', 'ONGOING'], 'acct-finished': ['acctFinished', 'FINISHED'], 'acct-cancelled': ['acctCancelled', 'CANCELLED'], 'acct-review': ['acctReview', 'REVIEW'] };
-      if (window.IHCAccountStatus && acctPages[name]) {
-        const [elId, status] = acctPages[name];
-        const host = document.getElementById(elId);
-        if (host) {
-          if (!host._as) host._as = window.IHCAccountStatus.mountList(host, { apiBase: API_BASE, officerId: String(currentUser.officerId || ''), status });
-          else host._as.refresh();
-        }
-      }
-      if (name === 'acct-upload' && window.IHCAccountStatus) {
-        const host = document.getElementById('acctUpload');
-        if (host && !host._as) { host._as = true; window.IHCAccountStatus.mountUpload(host, { apiBase: API_BASE, officerId: String(currentUser.officerId || ''), allAccounts: true }); }
-      }
 
       sidebar.classList.remove('open');
       overlay.classList.remove('visible');

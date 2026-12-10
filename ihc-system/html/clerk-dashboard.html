@@ -2616,7 +2616,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         <div class="sidebar-section-label" style="margin-top:10px;">Accounts</div>
         <a class="sidebar-link" href="#" data-page="acct-floating">
           <i data-lucide="layers"></i>
-          <span>Active Accounts</span>
+          <span>Floating Accounts</span>
         </a>
         <a class="sidebar-link" href="#" data-page="acct-finished">
           <i data-lucide="circle-check-big"></i>
@@ -3618,7 +3618,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
 
         <!-- VIEW: SETTINGS -->
         <!-- ============================
-             VIEWS: ACCOUNT STATUS (REMARKS column → Active / Fully Paid / Cancelled)
+             VIEWS: ACCOUNT STATUS (REMARKS column → Floating / Fully Paid / Cancelled)
              js/account-status.js + php/api_account_status.php
         ============================= -->
         <section class="view" data-view="acct-floating"><div class="table-section" style="padding:18px 20px 22px;"><div id="acctFloating"></div></div></section>
@@ -3872,7 +3872,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
   <script src="../js/property-address.js?v=1"></script>
   <script src="../js/dues-report.js?v=30"></script>
   <script src="../js/clerk-reports.js?v=15"></script>
-  <script src="../js/account-status.js?v=3"></script>
+  <script src="../js/account-status.js?v=2"></script>
   <!-- SheetJS: reads the collection workbook in the browser for Import Accounts -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script>
@@ -5984,7 +5984,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       'new-contract': ['New Contract', 'Enroll a new buyer and create their payment schedule'],
       import:        ['Import Accounts', 'Bring existing accounts in from the collection officer workbook'],
       reports:       ['Reports', 'Dues & performance \u2022 Aging of accounts \u2022 Collections'],
-      'acct-floating':  ['Active Accounts', 'Accounts marked ONGOING in the REMARKS column'],
+      'acct-floating':  ['Floating Accounts', 'Accounts marked ONGOING in the REMARKS column'],
       'acct-finished':  ['Fully Paid Accounts', 'Accounts marked FULLY PAID in the REMARKS column'],
       'acct-cancelled': ['Cancelled Accounts', 'Accounts marked CANCELLED in the REMARKS column'],
       'acct-review':    ['For Review', 'Blank or unrecognized REMARKS • set the status by hand'],
@@ -7450,32 +7450,30 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         + (skipped
             ? '<td><select data-f="accountClass" title="Account status stamped on the account created from this row">'
               + '<option value="">Choose…</option>'
-              + [['ONGOING', 'Active'], ['FINISHED', 'Fully Paid'], ['CANCELLED', 'Cancelled'], ['REVIEW', 'For review']].map(o =>
+              + [['ONGOING', 'Floating'], ['FINISHED', 'Fully Paid'], ['CANCELLED', 'Cancelled'], ['REVIEW', 'For review']].map(o =>
                   '<option value="' + o[0] + '"' + (a.accountClass === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('')
               + '</select><div class="imp-notes"><div class="e">' + escapeHtml(a.reason) + '</div></div></td>'
-            : '<td><select data-act="class" title="Active = still ongoing. Fully Paid / Cancelled accounts leave the Active Accounts page.">'
+            : '<td><select data-act="class" title="Floating = still ongoing. Fully Paid / Cancelled accounts leave the Floating Accounts page.">'
               + '<option value=""' + (a.accountClass ? '' : ' selected') + ' disabled>Not set</option>'
-              + [['ONGOING', 'Active'], ['FINISHED', 'Fully Paid'], ['CANCELLED', 'Cancelled']].map(o =>
+              + [['ONGOING', 'Floating'], ['FINISHED', 'Fully Paid'], ['CANCELLED', 'Cancelled']].map(o =>
                   '<option value="' + o[0] + '"' + (a.accountClass === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('')
-              + '</select><input data-remark="' + a.contractId + '" type="text" maxlength="200" placeholder="Remarks (optional)" title="Optional remark stored with the status change" style="height:26px;max-width:150px;margin-left:4px;padding:0 6px;border:1px solid var(--border);border-radius:6px;background:var(--bg-input);color:var(--text-primary);font:inherit;font-size:11px;"></td>')
+              + '</select></td>')
         + '<td>' + save + '</td>'
         + '</tr>';
     }
 
-    // Set Active / Fully Paid / Cancelled straight from the review table. It only
+    // Set Floating / Fully Paid / Cancelled straight from the review table. It only
     // changes the account's status (no balance/monthly needed), so it also works
     // for paid accounts that have no monthly amount and on confirmed batches.
     async function impSetAccountClass(sel) {
       const tr = sel.closest('tr[data-id]');
       const id = Number(tr.dataset.id);
-      const rem = tr.querySelector('input[data-remark="' + id + '"]');
-      const note = rem && rem.value.trim() ? rem.value.trim() : 'Set in Import review';
       sel.disabled = true;
       try {
         const res = await fetch(API_BASE + '/php/api_account_status.php', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'set', officerId: currentUser.officerId || '', contractId: id, status: sel.value, note: note })
+          body: JSON.stringify({ action: 'set', officerId: currentUser.officerId || '', contractId: id, status: sel.value, note: 'Set in Import review' })
         });
         const data = await res.json().catch(() => ({ success: false, message: 'Server error (HTTP ' + res.status + ').' }));
         if (!res.ok || !data.success) throw new Error(data.message || 'Request failed.');
