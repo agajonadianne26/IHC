@@ -226,6 +226,7 @@
   // Every KPI card opens the accounts behind its money. `field` is the
   // account property that is summed; `total` is due + arrears.
   const CARD_DEFS = {
+    accounts: { title: 'Total accounts by clerk', field: 'count', amountLabel: 'Accounts' },
     actualDue: { title: 'Actual due accounts', field: 'due', amountLabel: 'Due in period' },
     arrears: { title: 'Arrears accounts', field: 'arrears', amountLabel: 'Arrears' },
     totalDue: { title: 'Total due accounts', field: 'total', amountLabel: 'Total due' },
@@ -236,6 +237,7 @@
   };
   const accountAmount = (a, field) => {
     if (!a) return 0;
+    if (field === 'count') return 1;
     if (field === 'total') {
       return Number(a.total != null ? a.total : (Number(a.due) || 0) + (Number(a.arrears) || 0)) || 0;
     }
@@ -554,10 +556,14 @@
   function openCardModal(key, d) {
     const def = CARD_DEFS[key] || CARD_DEFS.unpaid;
     const field = def.field;
-    const source = (Array.isArray(d.accountDetails) && d.accountDetails.length)
-      ? d.accountDetails
-      : (d.accounts || []);
-    const accounts = source.filter(a => accountAmount(a, field) > 0.009);
+    const source = key === 'accounts'
+      ? (Array.isArray(d.allAccounts) ? d.allAccounts : [])
+      : ((Array.isArray(d.accountDetails) && d.accountDetails.length)
+        ? d.accountDetails
+        : (d.accounts || []));
+    const accounts = key === 'accounts'
+      ? source
+      : source.filter(a => accountAmount(a, field) > 0.009);
     const total = accounts.reduce((s, a) => s + accountAmount(a, field), 0);
     const pLabel = d.period ? fmtDate(d.period.from) + ' – ' + fmtDate(d.period.to) : '';
     const f = d.filters || {};
@@ -571,7 +577,7 @@
       key: key, field: field, accounts: accounts,
       title: def.title, amountLabel: def.amountLabel,
       sub: accounts.length + (accounts.length === 1 ? ' account' : ' accounts')
-        + ' • ' + php(total) + ' • ' + pLabel,
+        + (field === 'count' ? '' : ' • ' + php(total)) + (pLabel ? ' • ' + pLabel : ''),
       scope: scope.join(' • '),
       periodLabel: pLabel,
       from: d.period ? d.period.from : '',
@@ -581,7 +587,7 @@
     modalState.q = '';
     modalState.clerk = '';
     modalState.page = 1;
-    modalState.sort = { key: 'amount', dir: -1 };
+    modalState.sort = { key: field === 'count' ? 'clerk' : 'amount', dir: field === 'count' ? 1 : -1 };
     modalState.period = '';
     m.querySelector('[data-el="mTitle"]').textContent = def.title;
     m.querySelector('[data-el="mAmountHead"]').textContent = def.amountLabel;
@@ -654,7 +660,8 @@
     const rows = list.slice((modalState.page - 1) * MODAL_PAGE, modalState.page * MODAL_PAGE);
 
     m.querySelector('[data-el="mSub"]').textContent = modalData.sub + (modalData.scope ? ' • ' + modalData.scope : '');
-    m.querySelector('[data-el="mCount"]').textContent = list.length + ' account(s) • ' + php(total);
+    m.querySelector('[data-el="mCount"]').textContent = list.length + ' account(s)'
+      + (modalData.field === 'count' ? '' : ' • ' + php(total));
     const empty = m.querySelector('[data-el="mEmpty"]');
     empty.hidden = list.length > 0;
     m.querySelector('[data-el="mRows"]').innerHTML = rows.map(a => {
@@ -672,7 +679,7 @@
           (a.legacyCode ? '<span class="dues-sub">' + esc(a.legacyCode) + '</span>' : '') +
           '<span class="dues-sub">' + esc(a.property || '—') + '</span></td>' +
         '<td>' + esc(a.clerk || 'Unassigned') + '</td>' +
-        '<td class="num"><strong>' + php(amount) + '</strong>' +
+        '<td class="num"><strong>' + (modalData.field === 'count' ? '1' : php(amount)) + '</strong>' +
           '<span class="dues-sub">due ' + php(a.due || 0) + ' • arrears ' + php(a.arrears || 0) + '</span>' +
           (parts.length ? '<span class="dues-sub">' + esc(parts.join(' • ')) + '</span>' : '') +
           (a.oldestDue ? '<span class="dues-sub">oldest due ' + fmtDate(a.oldestDue) + '</span>' : '') + '</td>' +
@@ -707,13 +714,13 @@
     L.push(csvLine(['Generated', new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })]));
     L.push('');
     const header = ['No.', 'Client', 'Account no.', 'Excel code', 'Property', 'Phase', 'Clerk', 'Performance',
-      'Due in period (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Unpaid balance (PHP)',
+      modalData.field === 'count' ? 'Accounts' : 'Due in period (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Unpaid balance (PHP)',
       'Projected Annual Collections (PHP)', 'Floating accounts (PHP)', 'Installments', 'Oldest due', 'Last payment'];
     L.push(csvLine(header));
     list.forEach((a, i) => L.push(csvLine([
       i + 1, a.client || '', a.accountCode || '', a.legacyCode || '', a.property || '',
       a.phase ? phaseLabel(a.phase) : '', a.clerk || 'Unassigned', a.performance || '',
-      money(a.due || 0), money(a.arrears || 0),
+      modalData.field === 'count' ? 1 : money(a.due || 0), money(a.arrears || 0),
       money(a.total != null ? a.total : (Number(a.due) || 0) + (Number(a.arrears) || 0)),
       money(a.collected || 0), money(a.balance || 0), money(a.expected || 0), money(a.needsMonthly || 0),
       a.installments || 0, a.oldestDue ? fmtDate(a.oldestDue) : '', a.lastPayment ? fmtDate(a.lastPayment) : ''
@@ -722,6 +729,7 @@
     const totalRow = new Array(header.length).fill('');
     totalRow[1] = 'TOTAL';
     if (col != null) totalRow[col] = money(filtered.total);
+    else if (modalData.field === 'count') totalRow[8] = filtered.total;
     L.push(csvLine(totalRow));
     const tag = String(modalData.key || 'accounts');
     downloadCsv('dues_' + tag + '_' + (modalData.from || '') + '_to_' + (modalData.to || '') + '.csv', L);
@@ -988,7 +996,7 @@ const state = {
     sub: unpaidSub, action: 'unpaid' },
   { k: '#0ea5e9', label: 'Projected Annual Collections', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • annual projection', action: 'expected' },
   { k: '#64748b', label: 'Floating accounts', amount: php(t.needsMonthlyBalance || 0), sub: (t.needsMonthlyCount || 0) + ' account(s) • no monthly yet, not in dues', action: 'floating' },
-    { k: '#14b8a6', label: 'Total accounts', amount: String(t.accountCount || 0), sub: o.showClerks ? (d.clerks.length + ' clerk(s) • click to see per clerk') : 'accounts in this view', action: o.showClerks ? 'clerks' : '' },
+    { k: '#14b8a6', label: 'Total accounts', amount: String(t.accountCount || 0), sub: o.showClerks ? (d.clerks.length + ' clerk(s) • click to view accounts by clerk') : 'accounts in this view', action: o.showClerks ? 'accounts' : '' },
     { k: '#f59e0b', label: 'Clients due', amount: all.length.toLocaleString('en-PH'), count: dueAccountCount, countLabel: 'account(s)', sub: 'unpaid installment(s) • total ' + php(dueTotal) + ' • ' + periodLabel(), action: 'clientsDue' },
 ].map(c =>
   '<div class="dues-kpi" style="--k:' + c.k + ';"' + (c.action ? ' data-card="' + c.action + '" role="button" tabindex="0" aria-label="Show the accounts behind ' + esc(c.label) + '"' : '') + '>' +

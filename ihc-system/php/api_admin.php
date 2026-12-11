@@ -1150,15 +1150,15 @@ try {
             return strcasecmp((string)$x['client'], (string)$y['client']);
         });
 
-        // Every account behind the period cards (Actual due, Arrears, Total
-        // due, Collected, Still unpaid, Projected Annual Collections, Floating account).
-        // The client filters this list per card, so all the money figures and
-        // their account counts always match the cards.
+        // All filtered accounts are needed by the total-accounts modal, including
+        // accounts with no activity in the selected report period.
+        $allAccountDetails = [];
         $accountDetails = [];
         foreach ($accounts as $a) {
             foreach (['due', 'arrears', 'total', 'collected', 'balance', 'expected', 'needsMonthly'] as $f) {
                 $a[$f] = round((float)$a[$f], 2);
             }
+            $allAccountDetails[] = $a;
             $active = false;
             foreach (['due', 'arrears', 'total', 'collected', 'balance', 'expected', 'needsMonthly'] as $f) {
                 if ($a[$f] > 0.009) { $active = true; break; }
@@ -1181,6 +1181,7 @@ try {
             'clerks' => $clerkList,
             'rows' => $rows,
             'accounts' => $accountList,
+            'allAccounts' => $allAccountDetails,
             'accountDetails' => $accountDetails,
         ]);
         exit;
