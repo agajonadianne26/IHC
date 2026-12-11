@@ -1538,7 +1538,7 @@
     @media (max-width: 640px) {
       .kpi-grid { grid-template-columns: 1fr; }
       .header-center { display: none; }
-      .header-search { display: none; }
+      .header-search input { width: 130px; }
       .filter-tabs { overflow-x: auto; }
       .table-header { flex-direction: column; align-items: flex-start; }
       .soa-document { padding: 24px 20px; }
@@ -1974,7 +1974,7 @@
         <div class="header-right">
           <div class="header-search">
             <i data-lucide="search"></i>
-            <input type="text" id="globalSearch" placeholder="Search client name or contract ID...">
+            <input type="text" id="globalSearch" placeholder="Search client, contract ID, property...">
           </div>
           <div class="header-profile">
             <div class="header-profile-avatar" id="headerProfileAvatar">JC</div>
@@ -2947,6 +2947,7 @@
   ============================================= -->
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
+  <script src="../js/global-search.js?v=1"></script>
   <script src="../js/dues-report.js?v=30"></script>
   <script src="../js/admin-reports.js?v=5"></script>
   <script src="../js/xlsx.full.min.js?v=1"></script>
@@ -3257,7 +3258,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       const selectedClerk = ledgerClerkFilter.value;
       const filter = (status) => {
         return contracts.filter(c => {
-          const matchSearch = !search || c.client.toLowerCase().includes(search) || c.id.toLowerCase().includes(search);
+          const matchSearch = !search || IHCGlobalSearch.matches(c, search);
           const matchClerk = !selectedClerk || c.clerk === selectedClerk;
           return matchSearch && matchClerk && (status === 'all' || c.status === status);
         });
@@ -3272,7 +3273,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       const search = globalSearch.value.toLowerCase().trim();
       const selectedClerk = ledgerClerkFilter.value;
       const filtered = contracts.filter(c => {
-        const matchSearch = !search || c.client.toLowerCase().includes(search) || c.id.toLowerCase().includes(search);
+        const matchSearch = !search || IHCGlobalSearch.matches(c, search);
         const matchClerk = !selectedClerk || c.clerk === selectedClerk;
         const matchFilter = activeFilter === 'all' || c.status === activeFilter;
         return matchSearch && matchClerk && matchFilter;
@@ -3281,8 +3282,17 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       updateCounts();
     };
 
-    // Search
-    globalSearch.addEventListener('input', applyFilters);
+    // Search: live-filters the ledger on the dashboard AND shows a dropdown of
+    // matching accounts from any page (click / Enter opens that account's SOA).
+    IHCGlobalSearch.mount({
+      input: globalSearch,
+      getItems: () => contracts,
+      onQuery: applyFilters,
+      onSelect: (row) => {
+        const idx = contracts.indexOf(row);
+        if (idx >= 0) window.printSOA(idx);
+      }
+    });
     ledgerClerkFilter.addEventListener('change', applyFilters);
 
     // Filter tabs
