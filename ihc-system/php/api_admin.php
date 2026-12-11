@@ -676,6 +676,29 @@ try {
         return ['first' => $first, 'last' => date('Y-m-t', strtotime($first))];
     };
 
+    // The workbook's own "AR Balance as of <Month> <Year>" cell (opening
+    // receivable balance for the account at its import cutoff). This is the
+    // "still unpaid" figure the collection workbook uses: the total balance
+    // carried into the month, before that month's due and collections.
+    $excelAr = function (array $c): ?float {
+        if (empty($c['is_legacy']) || empty($c['opening_balance_as_of'])) return null;
+        $L = json_decode((string)($c['legacy_data'] ?? ''), true);
+        if (!is_array($L)) return null;
+        $n = fn($x) => is_numeric($x = preg_replace('/[^0-9.\-]/', '', (string)$x)) ? (float)$x : 0.0;
+        // Prefer the block for the account's own cutoff month — a workbook can
+        // carry several generations (e.g. a November and a December block) and
+        // the cutoff one is the balance the report starts from.
+        $want = 'AR BALANCE AS OF ' . strtoupper(date('F Y', strtotime((string)$c['opening_balance_as_of'])));
+        $fallback = null;
+        foreach ($L as $key => $v) {
+            $K = strtoupper(trim((string)$key));
+            if (strpos($K, 'AR BALANCE AS OF') !== 0) continue;
+            if ($K === $want) return $n($v);
+            if ($fallback === null) $fallback = $v;
+        }
+        return $fallback === null ? null : $n($fallback);
+    };
+
     // ---- Dues & performance: who is due this week / month -------------
     // GET ?action=dues&period=week|month|custom[&from=&to=][&officerId=][&includeOverdue=1]
     //        [&phase=][&perf=][&q=][&unpaidOnly=1]
@@ -723,8 +746,9 @@ try {
         $totals = ['dueCount' => 0, 'dueAmount' => 0.0, 'paidCount' => 0, 'paidAmount' => 0.0,
                    'unpaidCount' => 0, 'unpaidAmount' => 0.0, 'carriedCount' => 0, 'carriedAmount' => 0.0,
                    'expectedCount' => 0, 'expectedAmount' => 0.0, 'needsMonthlyCount' => 0, 'needsMonthlyBalance' => 0.0,
-                   'actualDue' => 0.0, 'arrears' => 0.0, 'totalDue' => 0.0, 'collected' => 0.0, 'stillUnpaid' => 0.0, 'collectedCount' => 0,
-                   'stillUnpaidCount' => 0, 'unpaidAccountCount' => 0];
+                   'actualDue' => 0.0, 'arrears' => 0.0, 'totalDue' => 0.0, 'collected' => 0.0, 'stillUnpaid' => 0.0,
+                   'outstanding' => 0.0, 'collectedCount' => 0,
+                   'stillUnpaidCount' => 0, 'outstandingCount' => 0, 'unpaidAccountCount' => 0];
 
         // ---- Property phase per account -------------------------------
         // contracts.project_phase is the account's own phase; when it is empty
@@ -755,9 +779,11 @@ try {
         // Account keys used to count an account once, however many rows or
         // workbook months contribute to it.
         $balanceKeys = [];        // global: accounts with an unpaid balance
+        $outstandingKeys = [];    // global: accounts with a total outstanding balance
         $allAcctKeys = [];     // lahat ng accounts
         $clerkAcctKeys = [];   // accounts bawat clerk
         $clerkBalanceKeys = [];   // per clerk
+        $clerkOutstandingKeys = []; // per clerk
         $viewKeys = [];           // global: accounts listed in the table
         $clerkViewKeys = [];      // per clerk
         $accounts = [];           // account detail behind every period card
@@ -807,8 +833,9 @@ try {
                     'dueCount' => 0, 'dueAmount' => 0.0, 'paidCount' => 0, 'paidAmount' => 0.0,
                     'unpaidCount' => 0, 'unpaidAmount' => 0.0, 'carriedCount' => 0, 'carriedAmount' => 0.0,
                     'expectedCount' => 0, 'expectedAmount' => 0.0, 'needsMonthlyCount' => 0, 'needsMonthlyBalance' => 0.0,
-                    'actualDue' => 0.0, 'arrears' => 0.0, 'totalDue' => 0.0, 'collected' => 0.0, 'stillUnpaid' => 0.0, 'collectedCount' => 0,
-                    'stillUnpaidCount' => 0, 'unpaidAccountCount' => 0];
+                    'actualDue' => 0.0, 'arrears' => 0.0, 'totalDue' => 0.0, 'collected' => 0.0, 'stillUnpaid' => 0.0,
+                    'outstanding' => 0.0, 'collectedCount' => 0,
+                    'stillUnpaidCount' => 0, 'outstandingCount' => 0, 'unpaidAccountCount' => 0];
             }
             $k = &$clerks[$clerkKey];
             $allAcctKeys['C:' . $cid] = true;
@@ -856,6 +883,28 @@ try {
                 if ($pd >= $from && $pd <= $to) $cCol += (float)($p['cash'] ?? $p['amount'] ?? 0);
             }
             $cUnpaid = max(0.0, $cDue + $cArr - $cCol);
+            // Total "still unpaid" exactly like the collection workbook: the
+            // account's AR balance as of its cutoff, plus this period's actual
+            // due, less the cash collected in the period. For a live
+            // (non-imported) account fall back to the contract balance less
+            // payments received up to the end of the period.
+            $cAr = $excelAr($c);
+            if ($cAr !== null) {
+                // AR balance already includes the overdue portion, so arrears
+                // is NOT added again — Excel's own total unpaid is
+                // AR balance + this month's actual due − collected.
+                $cOutstanding = max(0.0, $cAr + $cDue - $cCol);
+            } else {
+                $paidToDate = 0.0;
+                foreach ($allPays as $p) {
+                    if ((string)($p['date'] ?? '') <= $to) $paidToDate += (float)($p['cash'] ?? $p['amount'] ?? 0);
+                }
+                $cOutstanding = max(0.0, (float)($c['total_contract_price'] ?? 0) - $paidToDate);
+            }
+            // Only the workbook that covers this period describes its total
+            // receivables. Older/newer import generations are excluded so the
+            // same account is never counted twice in one period's total.
+            if ($win && ($to < $win['first'] || $from > $win['last'])) $cOutstanding = 0.0;
             // Cash left over is credited against the same account's workbook
             // month below (a month kept in legacy_month_snapshots when the
             // account's balance moved to a newer Excel month).
@@ -865,6 +914,10 @@ try {
             if ($cUnpaid > 0.009) {
                 $balanceKeys['C:' . $cid] = true;
                 $clerkBalanceKeys[$clerkKey]['C:' . $cid] = true;
+            }
+            if ($cOutstanding > 0.009) {
+                $outstandingKeys['C:' . $cid] = true;
+                $clerkOutstandingKeys[$clerkKey]['C:' . $cid] = true;
             }
             // Detail of the account for the "Still unpaid" list (the modal).
             $akey = 'C:' . $cid;
@@ -876,6 +929,7 @@ try {
                     'officerId' => $oid, 'clerk' => (string)($c['clerk_name'] ?? '') ?: 'Unassigned',
                     'performance' => $perf['label'],
                     'due' => 0.0, 'arrears' => 0.0, 'total' => 0.0, 'collected' => 0.0, 'balance' => 0.0,
+                    'outstanding' => 0.0,
                     'expected' => 0.0, 'needsMonthly' => 0.0,
                     'installments' => 0, 'oldestDue' => null, 'lastPayment' => null,
                 ];
@@ -885,6 +939,7 @@ try {
             $accounts[$akey]['total'] += $cDue + $cArr;
             $accounts[$akey]['collected'] += $cCol;
             $accounts[$akey]['balance'] += $cUnpaid;
+            $accounts[$akey]['outstanding'] += $cOutstanding;
             foreach ($allPays as $p) {
                 $pd = (string)($p['date'] ?? '');
                 if ($pd !== '' && ($accounts[$akey]['lastPayment'] === null || $pd > $accounts[$akey]['lastPayment'])) {
@@ -893,7 +948,7 @@ try {
             }
             foreach ([&$k, &$totals] as &$acc) {
                 $acc['actualDue'] += $cDue; $acc['arrears'] += $cArr; $acc['totalDue'] += $cDue + $cArr;
-                $acc['collected'] += $cCol; $acc['stillUnpaid'] += $cUnpaid;
+                $acc['collected'] += $cCol; $acc['stillUnpaid'] += $cUnpaid; $acc['outstanding'] += $cOutstanding;
                 if ($cCol > 0.009) $acc['collectedCount']++;
             }
             unset($acc);
@@ -905,23 +960,23 @@ try {
             // importer compiled) and count each account once. A period filter
             // here would show ₱0 in any month without projections (e.g. a
             // November-only workbook viewed in December).
-            // On hold = imported without a monthly amount (no schedule yet).
-            // The floating amount is the account's AR balance (net TCP), NOT
-            // what is still outstanding after payments: the collection
-            // workbook's floating figure is the raw balance, so subtracting
-            // posted payments made the card smaller than the Excel by exactly
-            // those payments. Counted only when the balance is above zero (a
-            // needs-monthly contract with no TCP contributes ₱0), so the card
-            // count and the modal rows (needsMonthly > 0.009) describe the
-            // same accounts.
-            if (!empty($c['needs_monthly'])) {
+            // Floating = the workbook's AR balance for accounts with NO actual
+            // due in the cutoff month (the Excel's own "floating" column is
+            // exactly SUM(AR balance WHERE Actual due = 0)). An account that
+            // has a due this month belongs in the dues list, even if its
+            // monthly column is blank, so it must not be counted here too.
+            $floating = 0.0;
+            if (!empty($c['is_legacy']) && !empty($c['opening_balance_as_of'])) {
+                $inThisWorkbook = !$win || ($to >= $win['first'] && $from <= $win['last']);
+                if ($inThisWorkbook && $cut && $cut['due'] <= 0.009 && $cAr !== null) $floating = max(0.0, (float)$cAr);
+            } elseif (!empty($c['needs_monthly'])) {
                 $floating = max(0.0, (float)$c['total_contract_price'] - max(0.0, (float)($c['discount_amount'] ?? 0)));
-                if ($floating > 0.009) {
-                    $k['needsMonthlyCount']++; $totals['needsMonthlyCount']++;
-                }
-                $k['needsMonthlyBalance'] += $floating; $totals['needsMonthlyBalance'] += $floating;
-                $accounts[$akey]['needsMonthly'] += $floating;
             }
+            if ($floating > 0.009) {
+                $k['needsMonthlyCount']++; $totals['needsMonthlyCount']++;
+            }
+            $k['needsMonthlyBalance'] += $floating; $totals['needsMonthlyBalance'] += $floating;
+            $accounts[$akey]['needsMonthly'] += $floating;
             $proj = json_decode((string)($c['legacy_projection'] ?? ''), true);
             if (is_array($proj) && $proj) {
                 $projYear = substr($to, 0, 4);
@@ -1051,8 +1106,9 @@ try {
                         'dueCount' => 0, 'dueAmount' => 0.0, 'paidCount' => 0, 'paidAmount' => 0.0,
                         'unpaidCount' => 0, 'unpaidAmount' => 0.0, 'carriedCount' => 0, 'carriedAmount' => 0.0,
                         'expectedCount' => 0, 'expectedAmount' => 0.0, 'needsMonthlyCount' => 0, 'needsMonthlyBalance' => 0.0,
-                        'actualDue' => 0.0, 'arrears' => 0.0, 'totalDue' => 0.0, 'collected' => 0.0, 'stillUnpaid' => 0.0, 'collectedCount' => 0,
-                        'stillUnpaidCount' => 0, 'unpaidAccountCount' => 0];
+                        'actualDue' => 0.0, 'arrears' => 0.0, 'totalDue' => 0.0, 'collected' => 0.0, 'stillUnpaid' => 0.0,
+                        'outstanding' => 0.0, 'collectedCount' => 0,
+                        'stillUnpaidCount' => 0, 'outstandingCount' => 0, 'unpaidAccountCount' => 0];
                 }
                 // The account key is shared with the accounts loop, so an
                 // account is never counted twice.
@@ -1077,6 +1133,7 @@ try {
                         'officerId' => $oid, 'clerk' => (string)($s['full_name'] ?? '') ?: 'Unassigned',
                         'performance' => '—',
                         'due' => 0.0, 'arrears' => 0.0, 'total' => 0.0, 'collected' => 0.0, 'balance' => 0.0,
+                        'outstanding' => 0.0,
                         'expected' => 0.0, 'needsMonthly' => 0.0,
                         'installments' => 0, 'oldestDue' => null, 'lastPayment' => null,
                     ];
@@ -1105,7 +1162,7 @@ try {
         // Still unpaid, and the collection rate is measured against the total.
         // periodDue* keep the period-only figures for reference.
         $finish = function (array $t) use ($includeOverdue): array {
-            foreach (['dueAmount', 'paidAmount', 'unpaidAmount', 'carriedAmount', 'expectedAmount', 'actualDue', 'arrears', 'totalDue', 'collected', 'stillUnpaid', 'needsMonthlyBalance'] as $f) $t[$f] = round($t[$f], 2);
+            foreach (['dueAmount', 'paidAmount', 'unpaidAmount', 'carriedAmount', 'expectedAmount', 'actualDue', 'arrears', 'totalDue', 'collected', 'stillUnpaid', 'outstanding', 'needsMonthlyBalance'] as $f) $t[$f] = round($t[$f], 2);
             $t['collectedRate'] = $t['totalDue'] > 0 ? round(min(100, $t['collected'] / $t['totalDue'] * 100), 1) : null;
             $t['periodDueCount'] = $t['dueCount'];
             $t['periodDueAmount'] = $t['dueAmount'];
@@ -1128,12 +1185,14 @@ try {
         // accounts the "Still unpaid" money belongs to).
         // unpaidAccountCount = unique accounts listed in the table.
         $totals['stillUnpaidCount'] = count($balanceKeys);
+        $totals['outstandingCount'] = count($outstandingKeys);
         $totals['unpaidAccountCount'] = count($viewKeys);
         $totals['accountCount'] = count($allAcctKeys);
         foreach ($clerkList as $i => $cl) {
     $ck = (string)$cl['officerId'] !== '' ? (string)$cl['officerId'] : '-';
     $clerkList[$i]['accountCount'] = count($clerkAcctKeys[$ck] ?? []);
     $clerkList[$i]['stillUnpaidCount'] = count($clerkBalanceKeys[$ck] ?? []);
+    $clerkList[$i]['outstandingCount'] = count($clerkOutstandingKeys[$ck] ?? []);
     $clerkList[$i]['unpaidAccountCount'] = count($clerkViewKeys[$ck] ?? []);
 }
 
@@ -1141,12 +1200,12 @@ try {
         // biggest balance first. This is what the card's modal lists.
         $accountList = [];
         foreach ($accounts as $a) {
-            if ((float)$a['balance'] <= 0.009) continue;
-            foreach (['due', 'arrears', 'collected', 'balance'] as $f) $a[$f] = round((float)$a[$f], 2);
+            if ((float)$a['outstanding'] <= 0.009) continue;
+            foreach (['due', 'arrears', 'collected', 'balance', 'outstanding'] as $f) $a[$f] = round((float)$a[$f], 2);
             $accountList[] = $a;
         }
         usort($accountList, function ($x, $y) {
-            if ($x['balance'] !== $y['balance']) return $y['balance'] <=> $x['balance'];
+            if ($x['outstanding'] !== $y['outstanding']) return $y['outstanding'] <=> $x['outstanding'];
             return strcasecmp((string)$x['client'], (string)$y['client']);
         });
 
@@ -1155,18 +1214,18 @@ try {
         $allAccountDetails = [];
         $accountDetails = [];
         foreach ($accounts as $a) {
-            foreach (['due', 'arrears', 'total', 'collected', 'balance', 'expected', 'needsMonthly'] as $f) {
+            foreach (['due', 'arrears', 'total', 'collected', 'balance', 'outstanding', 'expected', 'needsMonthly'] as $f) {
                 $a[$f] = round((float)$a[$f], 2);
             }
             $allAccountDetails[] = $a;
             $active = false;
-            foreach (['due', 'arrears', 'total', 'collected', 'balance', 'expected', 'needsMonthly'] as $f) {
+            foreach (['due', 'arrears', 'total', 'collected', 'balance', 'outstanding', 'expected', 'needsMonthly'] as $f) {
                 if ($a[$f] > 0.009) { $active = true; break; }
             }
             if ($active) $accountDetails[] = $a;
         }
         usort($accountDetails, function ($x, $y) {
-            if ($x['balance'] !== $y['balance']) return $y['balance'] <=> $x['balance'];
+            if ($x['outstanding'] !== $y['outstanding']) return $y['outstanding'] <=> $x['outstanding'];
             return strcasecmp((string)$x['client'], (string)$y['client']);
         });
 

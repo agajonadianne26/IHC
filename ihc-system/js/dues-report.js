@@ -230,7 +230,7 @@
     arrears: { title: 'Arrears accounts', field: 'arrears', amountLabel: 'Arrears' },
     totalDue: { title: 'Total due accounts', field: 'total', amountLabel: 'Total due' },
     collected: { title: 'Amount collected accounts', field: 'collected', amountLabel: 'Collected' },
-    unpaid: { title: 'Still unpaid accounts', field: 'balance', amountLabel: 'Unpaid balance' },
+    unpaid: { title: 'Still unpaid accounts', field: 'outstanding', amountLabel: 'Outstanding balance' },
     expected: { title: 'Projected Annual Collections accounts', field: 'expected', amountLabel: 'Projected Annual Collections' },
     floating: { title: 'Floating accounts', field: 'needsMonthly', amountLabel: 'Floating balance' }
   };
@@ -415,8 +415,8 @@
   let modalEl = null;
   let modalState = { q: '', clerk: '', page: 1, sort: { key: 'amount', dir: -1 }, period: '' };
   let modalData = {
-    accounts: [], key: 'unpaid', field: 'balance', title: 'Still unpaid accounts',
-    amountLabel: 'Unpaid balance', sub: '', scope: '', periodLabel: '', from: '', to: '', total: 0
+    accounts: [], key: 'unpaid', field: 'outstanding', title: 'Still unpaid accounts',
+    amountLabel: 'Outstanding balance', sub: '', scope: '', periodLabel: '', from: '', to: '', total: 0
   };
 
   function ensureModal() {
@@ -667,7 +667,8 @@
       const amount = accountAmount(a, modalData.field);
       const parts = [];
       if (Number(a.collected) > 0.009) parts.push('collected ' + php(a.collected));
-      if (Number(a.balance) > 0.009) parts.push('unpaid ' + php(a.balance));
+      if (Number(a.outstanding) > 0.009) parts.push('outstanding ' + php(a.outstanding));
+      if (Number(a.balance) > 0.009) parts.push('unpaid this period ' + php(a.balance));
       if (Number(a.expected) > 0.009) parts.push('projected ' + php(a.expected));
       if (Number(a.needsMonthly) > 0.009) parts.push('floating ' + php(a.needsMonthly));
       return '<tr>' +
@@ -713,7 +714,7 @@
     L.push(csvLine(['Generated', new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })]));
     L.push('');
     const header = ['No.', 'Client', 'Account no.', 'Excel code', 'Property', 'Phase', 'Clerk', 'Performance',
-      modalData.field === 'count' ? 'Accounts' : 'Due in period (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Unpaid balance (PHP)',
+      modalData.field === 'count' ? 'Accounts' : 'Due in period (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Outstanding balance (PHP)',
       'Projected Annual Collections (PHP)', 'Floating accounts (PHP)', 'Installments', 'Oldest due', 'Last payment'];
     L.push(csvLine(header));
     list.forEach((a, i) => L.push(csvLine([
@@ -721,10 +722,10 @@
       a.phase ? phaseLabel(a.phase) : '', a.clerk || 'Unassigned', a.performance || '',
       modalData.field === 'count' ? 1 : money(a.due || 0), money(a.arrears || 0),
       money(a.total != null ? a.total : (Number(a.due) || 0) + (Number(a.arrears) || 0)),
-      money(a.collected || 0), money(a.balance || 0), money(a.expected || 0), money(a.needsMonthly || 0),
+      money(a.collected || 0), money(a.outstanding || 0), money(a.expected || 0), money(a.needsMonthly || 0),
       a.installments || 0, a.oldestDue ? fmtDate(a.oldestDue) : '', a.lastPayment ? fmtDate(a.lastPayment) : ''
     ])));
-    const col = { due: 8, arrears: 9, total: 10, collected: 11, balance: 12, expected: 13, needsMonthly: 14 }[modalData.field];
+    const col = { due: 8, arrears: 9, total: 10, collected: 11, outstanding: 12, expected: 13, needsMonthly: 14 }[modalData.field];
     const totalRow = new Array(header.length).fill('');
     totalRow[1] = 'TOTAL';
     if (col != null) totalRow[col] = money(filtered.total);
@@ -883,18 +884,19 @@ const state = {
       // Actual due + Arrears = Total due; Collected = cash received in the period.
       const rate = t.collectedRate == null ? null : t.collectedRate;
       // Account counts follow the server-side report scope and filters.
-      const unpaidAccounts = Number(t.stillUnpaidCount || 0);
+      const unpaidAccounts = Number(t.outstandingCount || 0);
       const viewAccounts = Number(t.unpaidAccountCount || 0);
       const olderOnly = Math.max(0, unpaidAccounts - viewAccounts);
-      const unpaidLabel = unpaidAccounts === 1 ? 'account with an unpaid balance' : 'accounts with an unpaid balance';
-      const unpaidSub = viewAccounts + ' account(s) with installments in this view'
+      const unpaidLabel = unpaidAccounts === 1 ? 'account with an outstanding balance' : 'accounts with an outstanding balance';
+      const unpaidSub = php(t.stillUnpaid || 0) + ' still unpaid this period • '
+        + viewAccounts + ' account(s) with installments in this view'
         + (olderOnly > 0 ? ' • ' + olderOnly + ' owing only from earlier periods' : '');
       $('kpis').innerHTML = [
   { k: '#3b82f6', label: 'Actual due', amount: php(t.actualDue || 0), sub: 'scheduled in this period', action: 'actualDue' },
   { k: '#f43f5e', label: 'Arrears', amount: php(t.arrears || 0), sub: 'unpaid as of ' + fmtDate(d.period.from), action: 'arrears' },
   { k: '#8b5cf6', label: 'Total due', amount: php(t.totalDue || 0), sub: 'actual due + arrears', action: 'totalDue' },
   { k: '#10b981', label: 'Amount collected', amount: php(t.collected || 0), sub: (rate == null ? '—' : rate + '%') + ' of total due • ' + (t.collectedCount || 0) + ' account(s)', meter: rate, action: 'collected' },
-  { k: '#f59e0b', label: 'Still unpaid', amount: php(t.stillUnpaid || 0),
+  { k: '#f59e0b', label: 'Still unpaid', amount: php(t.outstanding || 0),
     count: unpaidAccounts, countLabel: unpaidLabel,
     sub: unpaidSub, action: 'unpaid' },
   { k: '#0ea5e9', label: 'Projected Annual Collections', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • annual projection', action: 'expected' },
@@ -952,10 +954,10 @@ const state = {
             '<td class="num"><strong>' + php(c.totalDue || 0) + '</strong></td>' +
             '<td class="num">' + php(c.collected || 0) + '<span class="dues-sub">' + (c.collectedCount || 0) + ' acct.</span></td>' +
             '<td>' + (r == null ? '—' : '<strong>' + r + '%</strong><div class="dues-bar-rate"><i style="width:' + Math.min(100, r) + '%"></i></div>') + '</td>' +
-            '<td class="num">' + php(c.stillUnpaid || 0) + '<span class="dues-sub">' + (c.stillUnpaidCount || 0) + ' acct.</span></td>' +
+            '<td class="num">' + php(c.outstanding || 0) + '<span class="dues-sub">' + (c.outstandingCount || 0) + ' acct.</span></td>' +
             '<td class="num">' + php(c.expectedAmount || 0) + '<span class="dues-sub">' + (c.expectedCount || 0) + ' acct.</span></td>' +
             '<td class="num">' + php(c.needsMonthlyBalance || 0) + '<span class="dues-sub">' + (c.needsMonthlyCount || 0) + ' acct.</span></td></tr>';
-        }).join('') + '<tr style="font-weight:700;"><td>TOTAL</td><td class="num">' + (t.accountCount || 0) + '</td><td class="num">' + php(t.actualDue || 0) + '</td><td class="num">' + php(t.arrears || 0) + '</td><td class="num">' + php(t.totalDue || 0) + '</td><td class="num">' + php(t.collected || 0) + '</td><td>' + (t.collectedRate == null ? '—' : t.collectedRate + '%') + '</td><td class="num">' + php(t.stillUnpaid || 0) + '</td><td class="num">' + php(t.expectedAmount || 0) + '</td><td class="num">' + php(t.needsMonthlyBalance || 0) + '</td></tr>' : '<tr><td colspan="10" class="dues-empty">No dues in this period.</td></tr>';
+        }).join('') + '<tr style="font-weight:700;"><td>TOTAL</td><td class="num">' + (t.accountCount || 0) + '</td><td class="num">' + php(t.actualDue || 0) + '</td><td class="num">' + php(t.arrears || 0) + '</td><td class="num">' + php(t.totalDue || 0) + '</td><td class="num">' + php(t.collected || 0) + '</td><td>' + (t.collectedRate == null ? '—' : t.collectedRate + '%') + '</td><td class="num">' + php(t.outstanding || 0) + '</td><td class="num">' + php(t.expectedAmount || 0) + '</td><td class="num">' + php(t.needsMonthlyBalance || 0) + '</td></tr>' : '<tr><td colspan="10" class="dues-empty">No dues in this period.</td></tr>';
       }
     }
 
@@ -1037,8 +1039,9 @@ if (state.q) qs.set('q', state.q);
       L.push(csvLine(['Arrears (as of ' + d.period.from + ')', '', money(t.arrears || 0)]));
       L.push(csvLine(['Total due', '', money(t.totalDue || 0)]));
       L.push(csvLine(['Amount collected', t.collectedCount || 0, money(t.collected || 0)]));
-      L.push(csvLine(['Still unpaid (accounts with an unpaid balance)', t.stillUnpaidCount || 0, money(t.stillUnpaid || 0)]));
-      L.push(csvLine(['Still unpaid (accounts owing in this view)', t.unpaidAccountCount || 0, '']));
+      L.push(csvLine(['Still unpaid (total outstanding balance)', t.outstandingCount || 0, money(t.outstanding || 0)]));
+      L.push(csvLine(['Unpaid this period (accounts with an unpaid balance)', t.stillUnpaidCount || 0, money(t.stillUnpaid || 0)]));
+      L.push(csvLine(['Unpaid this period (accounts owing in this view)', t.unpaidAccountCount || 0, '']));
       L.push(csvLine(['Collection rate', '', t.collectedRate == null ? '' : t.collectedRate + '%']));
       L.push(csvLine(['Projected Annual Collections', t.expectedCount || 0, money(t.expectedAmount || 0)]));
       L.push(csvLine(['Floating accounts (no monthly yet)', t.needsMonthlyCount || 0, money(t.needsMonthlyBalance || 0)]));
@@ -1046,7 +1049,7 @@ if (state.q) qs.set('q', state.q);
         L.push('');
         L.push(csvLine(['PER CLERK', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Still unpaid (acct.)', 'Projected Annual Collections (acct.)', 'Projected Annual Collections (PHP)', 'Floating accounts (acct.)', 'Floating accounts (PHP)']));
         d.clerks.forEach(c => L.push(csvLine([c.name, money(c.actualDue || 0), money(c.arrears || 0), money(c.totalDue || 0), money(c.collected || 0),
-          c.collectedRate == null ? '' : c.collectedRate + '%', money(c.stillUnpaid || 0), c.stillUnpaidCount || 0, c.expectedCount || 0, money(c.expectedAmount || 0),
+          c.collectedRate == null ? '' : c.collectedRate + '%', money(c.outstanding || 0), c.outstandingCount || 0, c.expectedCount || 0, money(c.expectedAmount || 0),
           c.needsMonthlyCount || 0, money(c.needsMonthlyBalance || 0)])));
       }
       L.push('');
