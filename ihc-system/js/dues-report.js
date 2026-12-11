@@ -816,14 +816,36 @@ const state = {
               '</div>' +
             '</div>'
           : '') +
-        '<div><div class="dues-sec-head"><p class="dues-h" data-el="listTitle">Clients due</p><span data-el="listSub"></span></div><div class="dues-scroll"><table class="dues-table"><thead><tr>' +
-          '<th>Due date</th><th>Client</th><th>Property</th><th>Installment</th><th class="num">Amount due</th><th>Status</th><th>Payment performance</th>' +
-          (o.showClerks ? '<th>Clerk</th>' : '') +
-        '</tr></thead><tbody data-el="rows"></tbody><tfoot data-el="foot"></tfoot></table></div><div data-el="pager"></div></div>' +
+        '<div class="dues-modal" data-el="dueModal" role="dialog" aria-modal="true" aria-labelledby="dueModalTitle">' +
+          '<div class="dues-modal-backdrop" data-close></div>' +
+          '<div class="dues-modal-box">' +
+            '<div class="dues-modal-head">' +
+              '<div><h3 id="dueModalTitle" data-el="listTitle">Clients due</h3><p data-el="listSub"></p></div>' +
+              '<button type="button" class="dues-modal-x" data-close aria-label="Close">&times;</button>' +
+            '</div>' +
+            '<div class="dues-modal-tools">' +
+              '<div class="dues-seg" data-el="dueModalPeriod" role="group" aria-label="Filter due date">' +
+                '<button type="button" data-due-period="week" aria-pressed="false">This week</button>' +
+                '<button type="button" data-due-period="month" aria-pressed="false">This month</button>' +
+                '<button type="button" data-due-period="year" aria-pressed="false">This year</button>' +
+              '</div>' +
+              '<input type="search" data-el="dueModalSearch" placeholder="Search client, account no., Excel code, property or clerk" aria-label="Search clients due">' +
+              (o.showClerks ? '<select data-el="dueModalClerk" aria-label="Filter by clerk"><option value="">All clerks</option></select>' : '') +
+              '<span data-el="dueModalCount"></span>' +
+              '<button type="button" class="dues-btn primary" data-el="dueModalExport">⭳ Export Excel</button>' +
+            '</div>' +
+            '<div class="dues-modal-body"><div class="dues-scroll"><table class="dues-table"><thead><tr>' +
+              '<th>Due date</th><th>Client</th><th>Property</th><th>Installment</th><th class="num">Amount due</th><th>Status</th><th>Payment performance</th>' +
+              (o.showClerks ? '<th>Clerk</th>' : '') +
+            '</tr></thead><tbody data-el="rows"></tbody><tfoot data-el="foot"></tfoot></table></div></div>' +
+            '<div class="dues-modal-foot" data-el="pager"></div>' +
+          '</div>' +
+        '</div>' +
       '</div>';
 
     const $ = (n) => root.querySelector('[data-el="' + n + '"]');
     const cols = o.showClerks ? 8 : 7;
+    const dueModalState = { q: '', clerk: '', period: '' };
     // The toolbar opens on the current month, so the picker and the period
     // select agree from the first paint.
     $('month').value = state.month;
@@ -867,6 +889,51 @@ const state = {
       return d.rows;
     }
 
+    function dueModalPeriodRange() {
+      if (!dueModalState.period || !state.data || !state.data.period) return null;
+      const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const parse = (s) => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
+        return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+      };
+      const from = parse(state.data.period.from);
+      const to = parse(state.data.period.to);
+      let anchor = new Date();
+      if (from && to) {
+        const today = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+        if (today < from || today > to) anchor = from;
+      } else if (from) {
+        anchor = from;
+      }
+      let range;
+      if (dueModalState.period === 'week') {
+        const monday = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - ((anchor.getDay() + 6) % 7));
+        range = { from: ymd(monday), to: ymd(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)) };
+      } else if (dueModalState.period === 'month') {
+        range = {
+          from: ymd(new Date(anchor.getFullYear(), anchor.getMonth(), 1)),
+          to: ymd(new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0))
+        };
+      } else {
+        range = { from: anchor.getFullYear() + '-01-01', to: anchor.getFullYear() + '-12-31' };
+      }
+      if (from && range.from < ymd(from)) range.from = ymd(from);
+      if (to && range.to > ymd(to)) range.to = ymd(to);
+      return range.from <= range.to ? range : null;
+    }
+
+    function dueModalRows(rows) {
+      const q = dueModalState.q.toLowerCase();
+      const range = dueModalPeriodRange();
+      return rows.filter((r) => {
+        if (dueModalState.clerk && (r.clerk || 'Unassigned') !== dueModalState.clerk) return false;
+        if (range && (!r.dueDate || r.dueDate < range.from || r.dueDate > range.to)) return false;
+        if (!q) return true;
+        return [r.client, r.accountCode, r.legacyCode, r.property, r.clerk, r.phone, r.email, r.installment]
+          .some(v => String(v || '').toLowerCase().includes(q));
+      });
+    }
+
     function periodLabel() {
       const d = state.data;
       return d ? fmtDate(d.period.from) + ' – ' + fmtDate(d.period.to) : '';
@@ -889,6 +956,28 @@ const state = {
       const unpaidLabel = unpaidAccounts === 1 ? 'account with an unpaid balance' : 'accounts with an unpaid balance';
       const unpaidSub = viewAccounts + ' in the Clients due list'
         + (olderOnly > 0 ? ' • ' + olderOnly + ' owing only from earlier periods' : '');
+      const all = filteredRows();
+      const dueAccountCount = new Set(all.map(r => r.accountCode)).size;
+      const dueTotal = all.reduce((s, r) => s + r.amountDue, 0);
+      const visibleDueRows = dueModalRows(all);
+      const visibleDueAccounts = new Set(visibleDueRows.map(r => r.accountCode)).size;
+      const visibleDueTotal = visibleDueRows.reduce((s, r) => s + r.amountDue, 0);
+      const dueModalClerk = $('dueModalClerk');
+      if (dueModalClerk) {
+        const clerks = Array.from(new Set(all.map(r => r.clerk || 'Unassigned')))
+          .sort((a, b) => String(a).localeCompare(String(b)));
+        dueModalClerk.innerHTML = ['<option value="">All clerks</option>'].concat(
+          clerks.map(name => '<option value="' + esc(name) + '">' + esc(name) + '</option>')
+        ).join('');
+        if (dueModalState.clerk && !clerks.includes(dueModalState.clerk)) dueModalState.clerk = '';
+        dueModalClerk.value = dueModalState.clerk;
+      }
+      $('dueModalPeriod').querySelectorAll('[data-due-period]').forEach((button) => {
+        const selected = button.dataset.duePeriod === dueModalState.period;
+        button.classList.toggle('on', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+      $('dueModalCount').textContent = visibleDueAccounts + ' account(s) • ' + php(visibleDueTotal);
       $('kpis').innerHTML = [
   { k: '#3b82f6', label: 'Actual due', amount: php(t.actualDue || 0), sub: 'scheduled in this period', action: 'actualDue' },
   { k: '#f43f5e', label: 'Arrears', amount: php(t.arrears || 0), sub: 'unpaid as of ' + fmtDate(d.period.from), action: 'arrears' },
@@ -900,6 +989,7 @@ const state = {
   { k: '#0ea5e9', label: 'Projected Annual Collections', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • annual projection', action: 'expected' },
   { k: '#64748b', label: 'Floating accounts', amount: php(t.needsMonthlyBalance || 0), sub: (t.needsMonthlyCount || 0) + ' account(s) • no monthly yet, not in dues', action: 'floating' },
     { k: '#14b8a6', label: 'Total accounts', amount: String(t.accountCount || 0), sub: o.showClerks ? (d.clerks.length + ' clerk(s) • click to see per clerk') : 'accounts in this view', action: o.showClerks ? 'clerks' : '' },
+    { k: '#f59e0b', label: 'Clients due', amount: all.length.toLocaleString('en-PH'), count: dueAccountCount, countLabel: 'account(s)', sub: 'unpaid installment(s) • total ' + php(dueTotal) + ' • ' + periodLabel(), action: 'clientsDue' },
 ].map(c =>
   '<div class="dues-kpi" style="--k:' + c.k + ';"' + (c.action ? ' data-card="' + c.action + '" role="button" tabindex="0" aria-label="Show the accounts behind ' + esc(c.label) + '"' : '') + '>' +
     '<small>' + esc(c.label) + (c.tag ? '<em>' + esc(c.tag) + '</em>' : '') + '</small>' +
@@ -958,22 +1048,20 @@ const state = {
         }).join('') + '<tr style="font-weight:700;"><td>TOTAL</td><td class="num">' + (t.accountCount || 0) + '</td><td class="num">' + php(t.actualDue || 0) + '</td><td class="num">' + php(t.arrears || 0) + '</td><td class="num">' + php(t.totalDue || 0) + '</td><td class="num">' + php(t.collected || 0) + '</td><td>' + (t.collectedRate == null ? '—' : t.collectedRate + '%') + '</td><td class="num">' + php(t.stillUnpaid || 0) + '</td><td class="num">' + php(t.expectedAmount || 0) + '</td><td class="num">' + php(t.needsMonthlyBalance || 0) + '</td></tr>' : '<tr><td colspan="10" class="dues-empty">No dues in this period.</td></tr>';
       }
 
-      const all = filteredRows();
-      const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
+      const pages = Math.max(1, Math.ceil(visibleDueRows.length / PER_PAGE));
       if (state.page > pages) state.page = pages;
-      const rows = all.slice((state.page - 1) * PER_PAGE, state.page * PER_PAGE);
-      const totalDue = all.reduce((s, r) => s + r.amountDue, 0);
+      const rows = visibleDueRows.slice((state.page - 1) * PER_PAGE, state.page * PER_PAGE);
       $('listTitle').textContent = 'Clients due — '
-        + all.length + ' unpaid installment(s) • ' + new Set(all.map(r => r.accountCode)).size + ' account(s)';
-      $('listSub').textContent = (inc ? 'including overdue from earlier • ' : '') + (state.perf || state.q ? 'filtered • ' : '') + 'total ' + php(totalDue);
-      $('pager').innerHTML = all.length > PER_PAGE
-        ? '<div class="dues-pager"><span>Showing ' + ((state.page - 1) * PER_PAGE + 1) + '–' + Math.min(all.length, state.page * PER_PAGE) + ' of ' + all.length + '</span><div>' +
+        + all.length + ' unpaid installment(s) • ' + dueAccountCount + ' account(s)';
+      $('listSub').textContent = (inc ? 'including overdue from earlier • ' : '') + (state.perf || state.q ? 'filtered • ' : '') + 'total ' + php(dueTotal);
+      $('pager').innerHTML = visibleDueRows.length > PER_PAGE
+        ? '<div class="dues-pager"><span>Showing ' + ((state.page - 1) * PER_PAGE + 1) + '–' + Math.min(visibleDueRows.length, state.page * PER_PAGE) + ' of ' + visibleDueRows.length + '</span><div>' +
           '<button type="button" data-go="' + (state.page - 1) + '"' + (state.page <= 1 ? ' disabled' : '') + '>‹ Prev</button>' +
           '<span style="margin:0 6px;">Page ' + state.page + ' of ' + pages + '</span>' +
           '<button type="button" data-go="' + (state.page + 1) + '"' + (state.page >= pages ? ' disabled' : '') + '>Next ›</button></div></div>'
         : '';
-      $('foot').innerHTML = all.length
-        ? '<tr><td colspan="4">Total (' + all.length + ' installment' + (all.length === 1 ? '' : 's') + (pages > 1 ? ', all pages' : '') + ')</td><td class="num">' + php(totalDue) + '</td><td colspan="' + (cols - 5) + '"></td></tr>'
+      $('foot').innerHTML = visibleDueRows.length
+        ? '<tr><td colspan="4">Total (' + visibleDueRows.length + ' installment' + (visibleDueRows.length === 1 ? '' : 's') + (pages > 1 ? ', all pages' : '') + ')</td><td class="num">' + php(visibleDueTotal) + '</td><td colspan="' + (cols - 5) + '"></td></tr>'
         : '';
       $('rows').innerHTML = rows.length ? rows.map(r => {
         const p = r.performance;
@@ -989,7 +1077,7 @@ const state = {
           '<td><span class="dues-pill ' + esc(p.label) + '">' + esc(p.label) + '</span><span class="dues-sub">' + esc(perfDetail) + '</span></td>' +
           (o.showClerks ? '<td>' + esc(r.clerk) + '</td>' : '') +
           '</tr>';
-      }).join('') : '<tr><td colspan="' + cols + '" class="dues-empty">Nobody left to collect in this period' + (state.perf || state.q ? ' for this filter' : '') + '. 🎉</td></tr>';
+      }).join('') : '<tr><td colspan="' + cols + '" class="dues-empty">No unpaid installments match these filters.</td></tr>';
     }
 
     async function refresh() {
@@ -1050,12 +1138,13 @@ if (state.q) qs.set('q', state.q);
 
     // A report-style CSV: title + filters, summary, per-clerk (admin), then
     // every client row (all pages, current filters) with a total line.
-    function exportCsv() {
+    function exportCsv(rowsOverride, modalFilters) {
       const d = state.data;
       if (!d) return;
       const t = d.totals;
       const inc = !!t.includesOverdue;
-      const rows = filteredRows();
+      const modalExport = Array.isArray(rowsOverride);
+      const rows = modalExport ? rowsOverride : filteredRows();
       const clerkName = o.showClerks
         ? (state.officer ? ((state.allClerks || d.clerks).find(c => c.officerId === state.officer) || {}).name || state.officer : 'All clerks')
         : ((d.clerks[0] && d.clerks[0].name) || '');
@@ -1065,25 +1154,27 @@ if (state.q) qs.set('q', state.q);
       L.push(csvLine(['Period', periodLabel()]));
       L.push(csvLine(['Clerk', clerkName]));
       L.push(csvLine(['Overdue from earlier', inc ? 'Included' : 'Not included']));
-      L.push(csvLine(['Filters', 'Performance: ' + (state.perf || 'All') + (state.phase ? '; Phase: ' + (state.phase === '__none__' ? 'no phase' : phaseLabel(state.phase)) : '') + (state.q ? '; Search: ' + state.q : '')]));
+      L.push(csvLine(['Filters', 'Performance: ' + (state.perf || 'All') + (state.phase ? '; Phase: ' + (state.phase === '__none__' ? 'no phase' : phaseLabel(state.phase)) : '') + (state.q ? '; Search: ' + state.q : '') + (modalFilters ? '; Clients due: ' + modalFilters : '')]));
       L.push(csvLine(['Generated', now.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })]));
       L.push('');
-      L.push(csvLine(['SUMMARY', 'Count', 'Amount (PHP)']));
-      L.push(csvLine(['Actual due', '', money(t.actualDue || 0)]));
-      L.push(csvLine(['Arrears (as of ' + d.period.from + ')', '', money(t.arrears || 0)]));
-      L.push(csvLine(['Total due', '', money(t.totalDue || 0)]));
-      L.push(csvLine(['Amount collected', t.collectedCount || 0, money(t.collected || 0)]));
-      L.push(csvLine(['Still unpaid (accounts with an unpaid balance)', t.stillUnpaidCount || 0, money(t.stillUnpaid || 0)]));
-      L.push(csvLine(['Still unpaid (accounts owing in this view)', t.unpaidAccountCount || 0, '']));
-      L.push(csvLine(['Collection rate', '', t.collectedRate == null ? '' : t.collectedRate + '%']));
-      L.push(csvLine(['Projected Annual Collections', t.expectedCount || 0, money(t.expectedAmount || 0)]));
-      L.push(csvLine(['Floating accounts (no monthly yet)', t.needsMonthlyCount || 0, money(t.needsMonthlyBalance || 0)]));
-      if (o.showClerks && d.clerks.length) {
-        L.push('');
-        L.push(csvLine(['PER CLERK', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Still unpaid (acct.)', 'Projected Annual Collections (acct.)', 'Projected Annual Collections (PHP)', 'Floating accounts (acct.)', 'Floating accounts (PHP)']));
-        d.clerks.forEach(c => L.push(csvLine([c.name, money(c.actualDue || 0), money(c.arrears || 0), money(c.totalDue || 0), money(c.collected || 0),
-          c.collectedRate == null ? '' : c.collectedRate + '%', money(c.stillUnpaid || 0), c.stillUnpaidCount || 0, c.expectedCount || 0, money(c.expectedAmount || 0),
-          c.needsMonthlyCount || 0, money(c.needsMonthlyBalance || 0)])));
+      if (!modalExport) {
+        L.push(csvLine(['SUMMARY', 'Count', 'Amount (PHP)']));
+        L.push(csvLine(['Actual due', '', money(t.actualDue || 0)]));
+        L.push(csvLine(['Arrears (as of ' + d.period.from + ')', '', money(t.arrears || 0)]));
+        L.push(csvLine(['Total due', '', money(t.totalDue || 0)]));
+        L.push(csvLine(['Amount collected', t.collectedCount || 0, money(t.collected || 0)]));
+        L.push(csvLine(['Still unpaid (accounts with an unpaid balance)', t.stillUnpaidCount || 0, money(t.stillUnpaid || 0)]));
+        L.push(csvLine(['Still unpaid (accounts owing in this view)', t.unpaidAccountCount || 0, '']));
+        L.push(csvLine(['Collection rate', '', t.collectedRate == null ? '' : t.collectedRate + '%']));
+        L.push(csvLine(['Projected Annual Collections', t.expectedCount || 0, money(t.expectedAmount || 0)]));
+        L.push(csvLine(['Floating accounts (no monthly yet)', t.needsMonthlyCount || 0, money(t.needsMonthlyBalance || 0)]));
+        if (o.showClerks && d.clerks.length) {
+          L.push('');
+          L.push(csvLine(['PER CLERK', 'Actual due (PHP)', 'Arrears (PHP)', 'Total due (PHP)', 'Collected (PHP)', 'Collection rate', 'Still unpaid (PHP)', 'Still unpaid (acct.)', 'Projected Annual Collections (acct.)', 'Projected Annual Collections (PHP)', 'Floating accounts (acct.)', 'Floating accounts (PHP)']));
+          d.clerks.forEach(c => L.push(csvLine([c.name, money(c.actualDue || 0), money(c.arrears || 0), money(c.totalDue || 0), money(c.collected || 0),
+            c.collectedRate == null ? '' : c.collectedRate + '%', money(c.stillUnpaid || 0), c.stillUnpaidCount || 0, c.expectedCount || 0, money(c.expectedAmount || 0),
+            c.needsMonthlyCount || 0, money(c.needsMonthlyBalance || 0)])));
+        }
       }
       L.push('');
       L.push(csvLine(['CLIENTS DUE (' + rows.length + ' unpaid installment' + (rows.length === 1 ? '' : 's') + ')']));
@@ -1205,6 +1296,61 @@ $('overdue').addEventListener('change', (e) => {
       qTimer = setTimeout(() => refresh(), 300);
     });
         $('refresh').addEventListener('click', refresh);
+        const dueModal = $('dueModal');
+        const closeDueModal = () => {
+          dueModal.classList.remove('open');
+          if (!document.querySelector('.dues-modal.open')) document.body.style.overflow = '';
+        };
+        const updateDueModal = () => {
+          state.page = 1;
+          render();
+        };
+        $('dueModalPeriod').addEventListener('click', (e) => {
+          const button = e.target.closest('[data-due-period]');
+          if (!button) return;
+          dueModalState.period = dueModalState.period === button.dataset.duePeriod ? '' : button.dataset.duePeriod;
+          updateDueModal();
+        });
+        $('dueModalSearch').addEventListener('input', (e) => {
+          dueModalState.q = e.target.value.trim();
+          updateDueModal();
+        });
+        if ($('dueModalClerk')) {
+          $('dueModalClerk').addEventListener('change', (e) => {
+            dueModalState.clerk = e.target.value;
+            updateDueModal();
+          });
+        }
+        $('dueModalExport').addEventListener('click', () => {
+          const filters = [];
+          if (dueModalState.period) filters.push('Due ' + (dueModalState.period === 'week' ? 'this week' : dueModalState.period === 'month' ? 'this month' : 'this year'));
+          if (dueModalState.clerk) filters.push('Clerk: ' + dueModalState.clerk);
+          if (dueModalState.q) filters.push('Search: ' + dueModalState.q);
+          exportCsv(dueModalRows(filteredRows()), filters.join('; ') || 'All clients due');
+        });
+        const openDueModal = () => {
+          if (modalEl && modalEl.classList.contains('open')) closeModal();
+          dueModalState.q = '';
+          dueModalState.clerk = '';
+          dueModalState.period = '';
+          $('dueModalSearch').value = '';
+          state.page = 1;
+          render();
+          dueModal.classList.add('open');
+          document.body.style.overflow = 'hidden';
+          dueModal.querySelector('.dues-modal-x').focus();
+        };
+        dueModal.addEventListener('click', (e) => {
+          if (e.target.closest('[data-close]')) closeDueModal();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && dueModal.classList.contains('open')) closeDueModal();
+        });
+        const reportView = root.closest('.view');
+        if (reportView && window.MutationObserver) {
+          new MutationObserver(() => { if (!reportView.classList.contains('active')) closeDueModal(); })
+            .observe(reportView, { attributes: true, attributeFilter: ['class'] });
+        }
     let openClerksModal = null;
     if (o.showClerks) {
       const cModal = $('clerksModal'), cBtn = $('clerksBtn');
@@ -1232,6 +1378,7 @@ $('overdue').addEventListener('change', (e) => {
     // Every KPI card opens the accounts behind its money.
     const openCard = (card) => {
             if (card.dataset.card === 'clerks') { if (openClerksModal) openClerksModal(); return; }
+      if (card.dataset.card === 'clientsDue') { openDueModal(); return; }
       const d = state.data;
       if (!d) return;
       openCardModal(card.dataset.card, d);
@@ -1265,7 +1412,7 @@ $('overdue').addEventListener('change', (e) => {
       if (!b || b.disabled) return;
       state.page = Number(b.dataset.go);
       render();
-      $('listTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('rows').closest('.dues-modal-body').scrollTop = 0;
     });
     if (o.showClerks) $('officer').addEventListener('change', (e) => { state.officer = e.target.value; refresh(); });
 
