@@ -799,7 +799,23 @@ const state = {
         '<div class="dues-kpis" data-el="kpis"></div>' +
         '<div class="dues-note" data-el="note" hidden></div>' +
         '<div class="dues-scope" data-el="scope" hidden></div>' +
-        (o.showClerks ? '<div><div class="dues-sec-head"><p class="dues-h">Collection performance per clerk</p><span data-el="clerksSub"></span></div><div class="dues-scroll"><table class="dues-table" style="min-width:1080px;"><thead><tr><th>Clerk</th><th class="num">Accounts</th><th class="num">Actual due</th><th class="num">Arrears</th><th class="num">Total due</th><th class="num">Collected</th><th>Collection rate</th><th class="num">Still unpaid</th><th class="num">Projected Annual Collections</th><th class="num">Floating accounts</th></tr></thead><tbody data-el="clerks"></tbody></table></div></div>' : '') +
+        (o.showClerks
+          ? '<div style="display:flex; justify-content:flex-end; margin:2px 0 12px;">' +
+              '<button type="button" class="dues-btn primary" data-el="clerksBtn">Collection Performance per Clerk</button>' +
+            '</div>' +
+            '<div class="dues-modal" data-el="clerksModal" role="dialog" aria-modal="true" aria-label="Collection Performance per Clerk">' +
+              '<div class="dues-modal-backdrop" data-close></div>' +
+              '<div class="dues-modal-box">' +
+                '<div class="dues-modal-head">' +
+                  '<div><h3>Collection Performance per Clerk</h3><p data-el="clerksSub"></p></div>' +
+                  '<button type="button" class="dues-modal-x" data-close aria-label="Close">&times;</button>' +
+                '</div>' +
+                '<div class="dues-modal-body" style="padding-top:14px; padding-bottom:16px;">' +
+                  '<div class="dues-scroll"><table class="dues-table" style="min-width:1080px;"><thead><tr><th>Clerk</th><th class="num">Accounts</th><th class="num">Actual due</th><th class="num">Arrears</th><th class="num">Total due</th><th class="num">Collected</th><th>Collection rate</th><th class="num">Still unpaid</th><th class="num">Projected Annual Collections</th><th class="num">Floating accounts</th></tr></thead><tbody data-el="clerks"></tbody></table></div>' +
+                '</div>' +
+              '</div>' +
+            '</div>'
+          : '') +
         '<div><div class="dues-sec-head"><p class="dues-h" data-el="listTitle">Clients due</p><span data-el="listSub"></span></div><div class="dues-scroll"><table class="dues-table"><thead><tr>' +
           '<th>Due date</th><th>Client</th><th>Property</th><th>Installment</th><th class="num">Amount due</th><th>Status</th><th>Payment performance</th>' +
           (o.showClerks ? '<th>Clerk</th>' : '') +
@@ -1189,9 +1205,33 @@ $('overdue').addEventListener('change', (e) => {
       qTimer = setTimeout(() => refresh(), 300);
     });
         $('refresh').addEventListener('click', refresh);
+    let openClerksModal = null;
+    if (o.showClerks) {
+      const cModal = $('clerksModal'), cBtn = $('clerksBtn');
+      if (cModal && cBtn) {
+        const closeClerks = () => {
+          cModal.classList.remove('open');
+          if (!modalEl || !modalEl.classList.contains('open')) document.body.style.overflow = '';
+        };
+        openClerksModal = () => {
+          cModal.classList.add('open');
+          if (!modalEl || !modalEl.classList.contains('open')) document.body.style.overflow = 'hidden';
+        };
+        cBtn.addEventListener('click', openClerksModal);
+        cModal.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeClerks(); });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && cModal.classList.contains('open')) closeClerks();
+        });
+        const view = root.closest('.view');
+        if (view && window.MutationObserver) {
+          new MutationObserver(() => { if (!view.classList.contains('active')) closeClerks(); })
+            .observe(view, { attributes: true, attributeFilter: ['class'] });
+        }
+      }
+    }
     // Every KPI card opens the accounts behind its money.
     const openCard = (card) => {
-            if (card.dataset.card === 'clerks') { const tb = $('clerks'); if (tb) tb.closest('.dues-scroll').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+            if (card.dataset.card === 'clerks') { if (openClerksModal) openClerksModal(); return; }
       const d = state.data;
       if (!d) return;
       openCardModal(card.dataset.card, d);
