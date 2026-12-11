@@ -2586,6 +2586,8 @@ html[data-theme="dark"] .page-tabs .page-tab:not(.active):hover {
 /* hide any stray lucide icons inside the search box */
 .table-search > i,
 .table-search > svg:not(.search-ico) { display: none !important; }
+/* room for the clear (×) button js/global-search.js adds inside the search box */
+.table-search #tableSearch { padding-right: 28px; }
 
 /* ===== FIX: Outstanding Balance text was too dark on dark mode ===== */
 html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important; }
@@ -2790,7 +2792,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
             <div class="table-tools">
               <div class="table-search">
                 <svg class="search-ico" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                <input type="text" id="tableSearch" placeholder="Search client or contract ID...">
+                <input type="text" id="tableSearch" placeholder="Search client, ID, status, amount, due date...">
               </div>
               <select id="clientSortOrder" class="client-sort" aria-label="Sort assigned clients by contract date">
                 <option value="recent">Recent to old</option>
@@ -3896,6 +3898,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
   <script src="../js/portal-store.js"></script>
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
+  <script src="../js/global-search.js?v=2"></script>
   <script src="../js/dues-report.js?v=34"></script>
   <script src="../js/clerk-reports.js?v=15"></script>
   <script src="../js/account-status.js?v=3"></script>
@@ -4200,11 +4203,22 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     };
 
     // Search box + the 4 extra filters (the status tabs are applied separately).
+    // Search uses the shared IHCGlobalSearch matcher (same as admin): every word
+    // must match somewhere across client / ID (IHC-14, CON-14 or just 14) /
+    // legacy code / property / email / phone / account status / payment status
+    // + label / amount due / outstanding / due date. Plain substring fallback
+    // if the shared script did not load.
     const matchesExtraFilters = (c) => {
-      const s = searchInput.value.toLowerCase().trim();
-      if (s && !(String(c.client).toLowerCase().includes(s)
-        || String(c.id).toLowerCase().includes(s)
-        || String(c.property || '').toLowerCase().includes(s))) return false;
+      const s = searchInput.value.trim();
+      if (s) {
+        const lower = s.toLowerCase();
+        const hit = window.IHCGlobalSearch
+          ? window.IHCGlobalSearch.matches(c, s)
+          : (String(c.client).toLowerCase().includes(lower)
+            || String(c.id).toLowerCase().includes(lower)
+            || String(c.property || '').toLowerCase().includes(lower));
+        if (!hit) return false;
+      }
       if (filterProperty.value !== 'all' && extractProjectName(c.property) !== filterProperty.value) return false;
       if (filterPaymentType.value !== 'all' && String(c.paymentKind || '').toLowerCase() !== filterPaymentType.value) return false;
       if (filterNotification.value !== 'all' && c.notification !== filterNotification.value) return false;
@@ -4281,7 +4295,26 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
 
     const onFilterChanged = () => { clientsPage = 1; applyFilters(); };
 
-    searchInput.addEventListener('input', onFilterChanged);
+    // Search bar: live-filters this table via the shared global search
+    // (js/global-search.js, same as the admin dashboard) and shows a dropdown
+    // of matching assigned clients; click / Enter opens that client's SOA.
+    // Falls back to a plain input listener if the shared script did not load.
+    if (window.IHCGlobalSearch) {
+      window.IHCGlobalSearch.mount({
+        input: searchInput,
+        getItems: () => myContracts,
+        onQuery: () => onFilterChanged(),
+        onSelect: (row) => {
+          let idx = myContracts.indexOf(row);
+          if (idx < 0 && row && row.contractId != null) {
+            idx = myContracts.findIndex(c => String(c.contractId) === String(row.contractId));
+          }
+          if (idx >= 0) window.printSOA(idx);
+        }
+      });
+    } else {
+      searchInput.addEventListener('input', onFilterChanged);
+    }
     clientSortOrder.addEventListener('change', onFilterChanged);
     filterProperty.addEventListener('change', onFilterChanged);
     filterPaymentType.addEventListener('change', onFilterChanged);
@@ -4295,6 +4328,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
 
     resetClientFilters.addEventListener('click', () => {
       searchInput.value = '';
+      if (searchInput._ihcGlobalSearch) searchInput._ihcGlobalSearch.refresh();
       filterProperty.value = 'all';
       filterPaymentType.value = 'all';
       filterNotification.value = 'all';
@@ -4358,12 +4392,15 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         ? 'Installment Payment #' + c.nextInstallmentNo
         : (c.nextType === 'settled' ? 'Settled in Full'
           : (c.nextType === 'needs_monthly' ? 'Needs monthly (set on Import page)' : 'Downpayment'));
+      const status = c.nextType === 'needs_monthly' ? 'current' : statusFromDate(c.nextDueDate, pending);
+      const dueDate = c.nextDueDate ? new Date(c.nextDueDate) : TODAY;
       return {
         id: c.accountCode,
         client: c.name,
         property: c.propertyAddress || c.accountCode,
         accountStatus: accountStatus[0],
         accountStatusClass: accountStatus[1],
+        accountClass: accountClass,
         totalPrice: c.totalPrice,
         terms: c.terms,
         paymentType: paymentType,
@@ -4377,14 +4414,16 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         outstanding: c.outstandingBalance != null ? Number(c.outstandingBalance) : null,
         // Always the date the endpoint reported (start_date once settled) so
         // this row matches the admin ledger and the client schedule exactly.
-        dueDate: c.nextDueDate ? new Date(c.nextDueDate) : TODAY,
-        // "Needs monthly" accounts are not paid — show them as current.
-        status: c.nextType === 'needs_monthly' ? 'current' : statusFromDate(c.nextDueDate, pending),
+        dueDate: dueDate,
+        // Displayed badge text ("Overdue by 12 Days" etc.) so search can match it.
+        status: status,
+        statusLabel: getStatusLabel({ status: status, dueDate: dueDate }),
         notification: notificationStatuses[String(c.contractId)] || 'pending',
         email: c.email,
         phone: c.phone,
         contractId: c.contractId,
         accountCode: c.accountCode,
+        legacyCode: c.legacyCode || '',
         createdAt: c.createdAt
       };
     };

@@ -218,6 +218,7 @@ foreach ($clients as $c) {
 
     $formattedClients[] = [
         'accountCode'     => 'CON-' . $c['id'],          // Using the primary key 'id'
+        'legacyCode'      => (string)($c['legacy_code'] ?? ''), // Excel/legacy code, for search
         'contractId'      => (int)$c['id'],
         'createdAt'       => (string)($c['created_at'] ?? ''),
         'name'            => $c['client_name'],          // Matches your DB
