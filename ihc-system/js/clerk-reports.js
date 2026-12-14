@@ -224,7 +224,7 @@
     function renderCollections() {
       const d = state.data;
       if (!d) return;
-      const max = Math.max(1, ...d.months.map(m => Math.max(m.due, m.collected)));
+      const max = Math.max(1, ...d.months.map(m => Math.max(Number(m.due) || 0, Number(m.collected) || 0)));
       const rawStep = max / 4;
       const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
       const normalizedStep = rawStep / magnitude;

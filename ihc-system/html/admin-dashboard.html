@@ -8,7 +8,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="../js/logout-confirm.js" defer></script>
+  <script src="../js/logout-confirm.js?v=1" defer></script>
   <script>
   (function(){try{
     var t = localStorage.getItem('IHC_THEME');
@@ -2011,7 +2011,7 @@
           </button>
           <div class="header-title">
             <h1>Payment Monitoring & Analytics</h1>
-            <p>Admin Console &bull; Fiscal Year 2026</p>
+            <p>Admin Console &bull; Fiscal Year</p>
           </div>
         </div>
 
@@ -2053,7 +2053,7 @@
               <div class="kpi-icon blue"><i data-lucide="wallet" style="width:20px;height:20px;"></i></div>
             </div>
             <div class="kpi-value blue" id="kpiExpected">₱0.00</div>
-            <div class="kpi-sub">Fiscal Year 2026</div>
+            <div class="kpi-sub" id="kpiFiscalYear">Fiscal Year</div>
           </div>
 
           <div class="kpi-card emerald">
@@ -3514,7 +3514,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     ========================================== */
     const viewTitles = {
       requests:      ['Password Requests', 'Staff Password Reset Approvals'],
-      dashboard:     ['Payment Monitoring & Analytics', 'Admin Console \u2022 Fiscal Year 2026'],
+      dashboard:     ['Payment Monitoring & Analytics', 'Admin Console \u2022 Fiscal Year ' + new Date().getFullYear()],
       contracts:     ['Contracts', 'Contract Portfolio \u2022 Management & Reconciliation'],
       schedules:     ['Payment Schedules', 'Installment & Dowpayment Schedules Per Contract'],
       clerks:        ['Employees', 'Staff Accounts \u2022 Portfolio Totals'],
@@ -3526,6 +3526,9 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       audit:         ['Audit Logs', 'Every posting and status change, with actor and timestamp'],
       settings:      ['Settings', 'System Configuration \u2022 Business Rules, SOA & Bank Rates']
     };
+
+    const kpiFiscalYearEl = document.getElementById('kpiFiscalYear');
+    if (kpiFiscalYearEl) kpiFiscalYearEl.textContent = 'Fiscal Year ' + new Date().getFullYear();
 
     function showView(name) {
       // Role scope: inventory_admin may only open Property Inventory. Any
@@ -5003,7 +5006,13 @@ function applyCashFlow(cf) {
     let bulkVisibleIds = [];          // unassigned ids currently shown in the table
 
     function reassignOptions(ownerId){
-      return (teamData?.clerks || [])
+      const list = teamData?.clerks || [];
+      const clerks = list.filter(o => String(o.role || '').toLowerCase() === 'clerk');
+      // Keep a legacy non-clerk current owner visible/selectable; the server
+      // only accepts clerk targets, so don't offer any other non-clerks.
+      const owner = list.find(o => String(o.officerId) === String(ownerId));
+      const opts = (owner && !clerks.includes(owner)) ? [owner, ...clerks] : clerks;
+      return opts
         .map(o=>'<option value="'+teamEsc(o.officerId)+'"'+(String(o.officerId)===String(ownerId)?' selected':'')+'>'+teamEsc(o.name)+'</option>')
         .join('');
     }

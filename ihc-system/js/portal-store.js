@@ -114,6 +114,13 @@
     return '\u20B1' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
+  // Local YYYY-MM-DD (unlike toISOString, which is UTC and yields yesterday
+  // between midnight and 08:00 in Asia/Manila).
+  function localTodayStr() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
   function addMonths(dateStr, months) {
     const d = new Date(dateStr + 'T00:00:00');
     const day = d.getDate();
@@ -235,7 +242,7 @@
       schedule.paidAmount = Math.round((Number(schedule.paidAmount || 0) + applied) * 100) / 100;
       if (schedule.paidAmount >= Number(schedule.amount) - 0.009) {
         schedule.paid = true;
-        schedule.payDate = payment.date || new Date().toISOString().slice(0, 10);
+        schedule.payDate = payment.date || localTodayStr();
         schedule.orNumber = payment.orNumber || null;
         schedule.method = payment.method || null;
       }

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="../js/logout-confirm.js" defer></script>
+  <script src="../js/logout-confirm.js?v=1" defer></script>
   <script>
     (function () {
       try {
@@ -3959,7 +3959,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
   <!-- ============================================
        JAVASCRIPT
   ============================================= -->
-  <script src="../js/portal-store.js"></script>
+  <script src="../js/portal-store.js?v=5"></script>
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
   <script src="../js/global-search.js?v=2"></script>
@@ -5993,6 +5993,8 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     });
 
     /* -------- Mark paid / cancel / proof (server-backed with fallback) ---------- */
+    // Local YYYY-MM-DD — toISOString() is UTC and yields yesterday before 08:00 in Asia/Manila.
+    const localTodayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     window.markHoldingFeePaid = async (id) => {
       const fee = holdingFees.find(f => f.id === id);
       if (!fee) return;
@@ -6006,7 +6008,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         if (!fee.orNumber) editHoldingFee(id);
       }catch(e){
         // Offline fallback
-        fee.status='paid'; fee.paymentDate=fee.paymentDate||new Date().toISOString().slice(0,10);
+        fee.status='paid'; fee.paymentDate=fee.paymentDate||localTodayStr();
         try{ localStorage.setItem(holdingFeeStorageKey, JSON.stringify(holdingFees)); }catch(e){}
         renderHoldingFees(); showToast('Holding fee marked as paid (offline).','success'); if(!fee.orNumber) editHoldingFee(fee.id);
       }
@@ -6040,7 +6042,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         if(!res.ok||!data.success) throw new Error(data.message);
         await loadHoldingFees(); showToast('Holding fee cancelled.','info');
       }catch(e){
-        fee.status='cancelled'; fee.remarks=(fee.remarks?fee.remarks+' — ':'')+'Cancelled '+new Date().toISOString().slice(0,10);
+        fee.status='cancelled'; fee.remarks=(fee.remarks?fee.remarks+' — ':'')+'Cancelled '+localTodayStr();
         try{localStorage.setItem(holdingFeeStorageKey,JSON.stringify(holdingFees));}catch(e){} renderHoldingFees(); showToast('Holding fee cancelled (offline).','info');
       }
     };
@@ -6960,10 +6962,15 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
           body: JSON.stringify({ email: value })
         });
         const data = await res.json();
+        // Stale response: the clerk edited the address while this check was
+        // in flight — the verdict (and the fresh input handler's
+        // emailValid=false) must not be overwritten for the new value.
+        if (ncEmail.value.trim() !== value) return;
         emailValid = !!data.valid;
         if (data.valid) setFieldState(ncEmail, 'ncEmailStatus', true, 'Working email — can receive SOA reminders', '');
         else setFieldState(ncEmail, 'ncEmailStatus', false, '', '\u2717 Not a working email — ' + (data.reason || 'domain cannot receive mail'));
       } catch (err) {
+        if (ncEmail.value.trim() !== value) return;
         // Verification service unavailable — allow the clerk to proceed and
         // flag the address as unverified instead of blocking the contract.
         emailValid = true;

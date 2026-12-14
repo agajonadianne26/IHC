@@ -7,8 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="../js/logout-confirm.js" defer></script>
-  <script src="../js/portal-store.js"></script>
+  <script src="../js/logout-confirm.js?v=1" defer></script>
+  <script src="../js/portal-store.js?v=5"></script>
   <script>
     (function () {
       try {
@@ -631,7 +631,7 @@
           schedule.paidAmount = Math.round((Number(schedule.paidAmount || 0) + applied) * 100) / 100;
           if (schedule.paidAmount >= Number(schedule.amount) - 0.009) {
             schedule.paid = true;
-            schedule.payDate = payment.date || new Date().toISOString().slice(0, 10);
+            schedule.payDate = payment.date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
             schedule.orNumber = payment.orNumber || null;
             schedule.method = payment.method || null;
             if (payment.orNumber) knownOr.add(String(payment.orNumber));
@@ -695,8 +695,8 @@
         status: s.status || null,
         paidAmount: Number(s.paidAmount) || 0
       }));
-      portalStore.savePortal(client.contractId, portal);
       portal.lastSyncedAt = new Date().toISOString();
+      portalStore.savePortal(client.contractId, portal);
     }
 
     const live = await fetchLiveLedger();

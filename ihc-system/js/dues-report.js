@@ -754,9 +754,14 @@
     // "This week" / "This month" / a calendar year, plus an "Exact date"
     // option that appears only while the date input is set. The month input
     // chooses WHICH month "This month" means.
-    const reportYearOptions = () => ['<option value="week">This week</option>', '<option value="month" selected>This month</option>']
-      .concat([2024, 2025, 2026, 2027].map(year => '<option value="' + year + '">' + year + '</option>'))
-      .join('');
+    const reportYearOptions = () => {
+      const y = new Date().getFullYear();
+      const years = [];
+      for (let n = y - 2; n <= y + 1; n++) years.push(n);
+      return ['<option value="week">This week</option>', '<option value="month" selected>This month</option>']
+        .concat(years.map(year => '<option value="' + year + '">' + year + '</option>'))
+        .join('');
+    };
     const thisMonth = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); };
     const monthRange = (ym) => {
       const [y, m] = ym.split('-').map(Number);
@@ -1183,7 +1188,7 @@ $('reportYear').addEventListener('change', (e) => {
   } else if (value === 'month') {
     state.period = 'month';
     $('month').value = state.month;
-  } else if (/^(2024|2025|2026|2027)$/.test(value)) {
+  } else if (/^\d{4}$/.test(value)) {
     state.period = 'custom';
     state.from = value + '-01-01';
     state.to = value + '-12-31';
