@@ -10,7 +10,10 @@
    })
 
    - Matches client name, contract / account ID (IHC-14, CON-14 or just 14),
-     Excel/legacy code, property, email, phone and clerk.
+     Excel/legacy code, property, email, phone and clerk, plus — when a row
+     carries them — account status/class, payment status/label/type, amount due
+     and outstanding balance (raw or grouped: 50000 / 50,000.00), and due date
+     in ISO, US and long forms (2026-12-15, Dec 15 2026).
    - Multi-word search: every word must match somewhere ("juan phase 2").
    - Null-safe: a row with a missing field never breaks the search.
    - Dropdown shows the top matches; arrows + Enter + Esc work.
@@ -38,6 +41,42 @@
     return m ? String(parseInt(m[1], 10)) : '';
   }
 
+  // "50000", "50000.00" and "50,000.00" all match an amount due / outstanding
+  // balance of 50000, however the user types it.
+  function moneyText(v) {
+    if (v == null || v === '') return '';
+    var n = Number(v);
+    if (!isFinite(n)) return String(v);
+    var fixed = n.toFixed(2);
+    var grouped = fixed.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return String(n) + ' | ' + fixed + ' | ' + grouped;
+  }
+
+  var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+
+  // Due dates arrive as Date objects (clerk) or 'YYYY-MM-DD' strings (admin);
+  // index every form a user might type: 2026-12-15, 12/15/2026, Dec 15 2026.
+  function dateText(v) {
+    if (v == null || v === '') return '';
+    var d = null;
+    if (v instanceof Date) d = isNaN(v.getTime()) ? null : v;
+    if (!d) {
+      var m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) d = new Date(+m[1], +m[2] - 1, +m[3]);
+      else { var parsed = new Date(v); d = isNaN(parsed.getTime()) ? null : parsed; }
+    }
+    if (!d) return String(v);
+    var mm = String(d.getMonth() + 1).padStart(2, '0');
+    var dd = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + mm + '-' + dd +
+      ' | ' + mm + '/' + dd + '/' + d.getFullYear() +
+      ' | ' + MONTHS_SHORT[d.getMonth()] + ' ' + d.getDate() + ' ' + d.getFullYear() +
+      ' | ' + MONTHS_LONG[d.getMonth()] + ' ' + d.getDate() + ' ' + d.getFullYear() +
+      ' | ' + String(v);
+  }
+
   // One lowercase haystack per row (cached on a WeakMap so 1,300+ rows stay fast).
   var cache = typeof WeakMap === 'function' ? new WeakMap() : null;
   function haystack(row) {
@@ -46,6 +85,13 @@
     var parts = [
       row.client, row.name, row.id, row.accountCode, row.legacyCode, row.contractId,
       row.property, row.email, row.phone, row.clerk,
+      // Displayed ledger columns (present on clerk + admin rows): account
+      // status/class, payment status/label/type, amounts, due date.
+      row.accountStatus, row.accountClass, row.status, row.statusLabel,
+      row.paymentType, row.paymentKind,
+      moneyText(row.outstanding), moneyText(row.outstandingBalance), moneyText(row.balance),
+      moneyText(row.amount), moneyText(row.amountDue), moneyText(row.nextAmount),
+      dateText(row.dueDate), dateText(row.nextDueDate),
       digits ? ('ihc-' + digits + ' con-' + digits) : ''
     ];
     var text = parts.map(norm).filter(Boolean).join(' | ');

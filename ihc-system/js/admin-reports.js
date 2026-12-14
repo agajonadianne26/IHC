@@ -221,7 +221,7 @@
     L.push(line(['Arrears (unpaid from earlier)', '', money(t.arrears)]));
     L.push(line(['Total due', '', money(t.totalDue)]));
     L.push(line(['Collected in period', t.collectedCount || 0, money(t.collected)]));
-    L.push(line(['Still unpaid', '', money(t.stillUnpaid)]));
+    L.push(line(['Still unpaid (total outstanding)', '', money(t.outstanding)]));
     L.push(line(['Collection rate', '', t.collectedRate == null ? '' : t.collectedRate + '%']));
     L.push(line(['Unpaid installments', rows.length, money(rowTotal(rows, 'amountDue'))]));
     L.push(line(['Carried from earlier', t.carriedCount || 0, money(t.carriedAmount)]));
@@ -235,7 +235,7 @@
       dues.clerks.forEach(c => L.push(line([
         c.name || 'Unassigned', money(c.actualDue), money(c.arrears), money(c.totalDue),
         money(c.collected), c.collectedRate == null ? '' : c.collectedRate + '%',
-        money(c.stillUnpaid), money(c.expectedAmount), money(c.needsMonthlyBalance)
+        money(c.outstanding), money(c.expectedAmount), money(c.needsMonthlyBalance)
       ])));
     } else {
       L.push(line(['No clerk data for this period.']));

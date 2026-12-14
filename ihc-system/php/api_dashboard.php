@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 try {
     $pdo = ihc_pdo();
 } catch (Throwable $e) {
-    echo json_encode(['success' => false, 'message' => 'Database connection failed: ' . $e->getMessage()]);
+    echo json_encode(['success' => false, 'message' => 'Database connection failed.']);
     exit;
 }
 
@@ -218,6 +218,7 @@ foreach ($clients as $c) {
 
     $formattedClients[] = [
         'accountCode'     => 'CON-' . $c['id'],          // Using the primary key 'id'
+        'legacyCode'      => (string)($c['legacy_code'] ?? ''), // Excel/legacy code, for search
         'contractId'      => (int)$c['id'],
         'createdAt'       => (string)($c['created_at'] ?? ''),
         'name'            => $c['client_name'],          // Matches your DB

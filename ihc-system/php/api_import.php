@@ -90,6 +90,12 @@ function imp_date($v): ?string {
     } elseif (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/', $s, $m)) {
         [$mo, $d, $y] = [(int)$m[1], (int)$m[2], (int)$m[3]];
         if ($y < 100) $y += 2000;
+    } elseif (preg_match('/^\d{5}(\.\d+)?$/', $s)) {
+        // Excel serial date (days since 1899-12-30), e.g. 46358 => 2026-12-...
+        $serial = (int)floor((float)$s);
+        if ($serial < 32874 || $serial > 73050) return null; // ~1990..2099
+        $dt = (new DateTimeImmutable('1899-12-30'))->modify('+' . $serial . ' days');
+        [$y, $mo, $d] = [(int)$dt->format('Y'), (int)$dt->format('n'), (int)$dt->format('j')];
     } else {
         return null;
     }
@@ -311,11 +317,31 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         $labels[$i] = $seen[$base] > 1 ? $base . ' (' . $seen[$base] . ')' : $base;
     }
 
-    // Existing contracts, for "already imported" detection.
+    // Existing contracts, for "already imported" detection. A key can map to
+    // several rows when the workbook legitimately lists the same buyer + unit
+    // more than once (e.g. separate DP/Equity and Loan Diff accounts), so keep
+    // every candidate with its due day and "For Collection" type.
     $existingByCode = []; $existingByKey = [];
-    foreach ($pdo->query('SELECT id, client_name, property_address, legacy_code FROM contracts') as $e) {
-        if (trim((string)$e['legacy_code']) !== '') $existingByCode[strtoupper(trim((string)$e['legacy_code']))] = (int)$e['id'];
-        $existingByKey[imp_key((string)$e['client_name'], (string)$e['property_address'])] = (int)$e['id'];
+    $dbAr = function (array $e): array {
+        $due = 0; $coll = '';
+        $st = (string)($e['start_date'] ?? '');
+        if (preg_match('/^\d{4}-\d{2}-(\d{2})/', $st, $m)) $due = (int)$m[1];
+        $L = json_decode((string)($e['legacy_data'] ?? ''), true);
+        if (is_array($L)) {
+            foreach ($L as $k => $v) {
+                if (strtoupper(trim((string)$k)) === 'FOR COLLECTION') { $coll = strtoupper(trim((string)$v)); break; }
+            }
+        }
+        return ['dueDay' => $due, 'coll' => $coll];
+    };
+    foreach ($pdo->query('SELECT id, client_name, property_address, legacy_code, start_date, legacy_data FROM contracts') as $e) {
+        $eid = (int)$e['id'];
+        if (trim((string)$e['legacy_code']) !== '') $existingByCode[strtoupper(trim((string)$e['legacy_code']))] = $eid;
+        $meta = $dbAr($e);
+        $existingByKey[imp_key((string)$e['client_name'], (string)$e['property_address'])][] = [
+            'id' => $eid, 'officer' => trim((string)($e['officer_id'] ?? '')),
+            'dueDay' => $meta['dueDay'], 'coll' => $meta['coll'],
+        ];
     }
 
     // Re-uploads: what an existing imported account holds now, so a row that
@@ -563,8 +589,12 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         // overrides["<n>"].allowDuplicate: the Excel deliberately lists the same
         // buyer + unit more than once (kept so system totals equal the Excel);
         // only an identical legacy code still counts as "already imported".
+        // The due day and For Collection type separate real accounts that share
+        // a buyer + unit (e.g. a DP/Equity row and its Loan Diff row).
         $allowDup = !empty($ov['allowDuplicate']);
-        $dupKey = imp_key($name, $project, $blk, $lot);
+        $rawDueDay = imp_str($cell($cells, $c['dueDay']));
+        $rawCollType = strtoupper(imp_str($cell($cells, $c['collType'])));
+        $dupKey = imp_key($name, $project, $blk, $lot, $rawDueDay, $rawCollType);
         $existingId = null;
         if (isset($seenKeys[$dupKey]) && !$allowDup) {
             $errors[] = 'Duplicate of row ' . $seenKeys[$dupKey] . ' (same buyer and unit).';
@@ -572,7 +602,25 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             $seenKeys[$dupKey] = $n;
         }
         if ($legacyCode !== '' && isset($existingByCode[$legacyCode])) $existingId = $existingByCode[$legacyCode];
-        elseif (!$allowDup && isset($existingByKey[imp_key($name, $propertyAddress)])) $existingId = $existingByKey[imp_key($name, $propertyAddress)];
+        elseif (!$allowDup && isset($existingByKey[imp_key($name, $propertyAddress)])) {
+            $candidates = $existingByKey[imp_key($name, $propertyAddress)];
+            // A unique existing row with this buyer + unit updates normally.
+            // When the workbook (or earlier imports) hold several accounts for
+            // the same label, match the due day / collection type so each one
+            // updates its own contract instead of collapsing into the first.
+            if (count($candidates) === 1) {
+                $existingId = (int)$candidates[0]['id'];
+            } else {
+                $rawDueNum = (int)(imp_num($rawDueDay) ?? 0);
+                foreach ($candidates as $cand) {
+                    if (($rawDueNum === 0 || (int)$cand['dueDay'] === $rawDueNum)
+                        && ($rawCollType === '' || (string)$cand['coll'] === $rawCollType)) {
+                        $existingId = (int)$cand['id'];
+                        break;
+                    }
+                }
+            }
+        }
         // Original row, nothing dropped.
         $raw = [];
         foreach ($cells as $i => $v) {
