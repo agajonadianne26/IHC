@@ -67,10 +67,11 @@
       overflow-x: hidden;
     }
 
-    .layout { display: flex; min-height: 100vh; }
+    .layout { display: flex; min-height: 100vh; min-width: 0; width: 100%; }
 
     .main-area {
       flex: 1;
+      min-width: 0;
       margin-left: var(--sidebar-width);
       display: flex;
       flex-direction: column;
@@ -104,16 +105,25 @@
     .header-title h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
     .header-title p { font-size: 11px; color: var(--text-secondary); }
 
-    .header-right { display: flex; align-items: center; }
-    .header-profile { display: flex; align-items: center; gap: 10px; }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .header-profile { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .header-profile-avatar {
       width: 34px; height: 34px; border-radius: 50%;
       background: linear-gradient(135deg, var(--accent-blue), #2563eb);
       color: #fff; font-size: 11px; font-weight: 800;
       display: flex; align-items: center; justify-content: center;
     }
-    .header-profile-info strong { display: block; font-size: 12px; font-weight: 700; }
+    .header-profile-info { min-width: 0; }
+    .header-profile-info strong { display: block; max-width: 180px; overflow: hidden; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
     .header-profile-info small { font-size: 10px; color: var(--text-secondary); }
+    .header-theme-toggle {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; flex-shrink: 0;
+      border: 1px solid var(--border); border-radius: 50%;
+      background: var(--bg-card); color: var(--text-secondary);
+      cursor: pointer; transition: all var(--transition);
+    }
+    .header-theme-toggle:hover { background: var(--bg-main); color: var(--text-primary); }
 
     /* Sidebar */
     .sidebar {
@@ -178,9 +188,6 @@
       font-size: 11px; font-weight: 600; font-family: inherit; cursor: pointer; transition: all var(--transition);
     }
     .btn-logout-sidebar:hover { background: rgba(244,63,94,0.1); color: #fca5a5; border-color: rgba(244,63,94,0.3); }
-    .btn-theme { margin-top: 14px; }
-    .btn-theme:hover { background: rgba(59,130,246,0.12); color: #bfdbfe; border-color: rgba(59,130,246,0.35); }
-
     .sidebar-overlay {
       position: fixed; inset: 0; background: rgba(15,23,42,0.5); z-index: 90;
       opacity: 0; visibility: hidden; transition: opacity var(--transition), visibility var(--transition);
@@ -188,7 +195,7 @@
     .sidebar-overlay.visible { opacity: 1; visibility: visible; }
 
     /* KPI cards */
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 22px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 22px; }
     .kpi-card {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
       padding: 18px; box-shadow: var(--shadow-sm);
@@ -241,12 +248,15 @@
     .progress-fill { height: 100%; border-radius: 20px; background: linear-gradient(90deg, var(--accent-emerald), #34d399); transition: width var(--transition); }
 
     /* Table */
-    .table-section { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+    .table-section { min-width: 0; max-width: 100%; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
     .table-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border-light); }
+    .table-header-left { min-width: 0; }
     .table-header-left h3 { font-size: 13px; font-weight: 700; }
     .table-header-left p { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
-    .table-tools { display: flex; gap: 10px; }
-    .table-scroll { overflow-x: auto; }
+    .table-tools { display: flex; flex-wrap: wrap; gap: 10px; }
+    .table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+    .table-scroll::-webkit-scrollbar { height: 6px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 6px; }
     .buyer-schedule-collapsed-row { display: none; }
     .buyer-schedule-expanded .buyer-schedule-collapsed-row { display: table-row; }
     .buyer-schedule-toggle-wrap { display: flex; justify-content: center; padding: 12px 18px 16px; }
@@ -330,13 +340,35 @@
     @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
     /* Responsive */
+    @media (max-width: 1180px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
     @media (max-width: 900px) {
       .sidebar { transform: translateX(-100%); }
       .sidebar.open { transform: translateX(0); }
-      .main-area { margin-left: 0; }
+      .main-area { width: 100%; min-width: 0; margin-left: 0; }
       .hamburger { display: block; }
       .content { padding: 20px 16px 40px; }
       .header { padding: 12px 16px; }
+    }
+
+    @media (max-width: 600px) {
+      .content { padding: 16px 12px 32px; }
+      .header { gap: 8px; padding: 10px 12px; }
+      .header-left { min-width: 0; gap: 8px; }
+      .header-title { min-width: 0; }
+      .header-right { gap: 6px; }
+      .header-profile { gap: 6px; }
+      .header-profile-avatar { width: 30px; height: 30px; flex-shrink: 0; }
+      .header-profile-info strong { max-width: 120px; }
+      .header-theme-toggle { width: 32px; height: 32px; }
+      .kpi-grid { gap: 12px; }
+      .kpi-value { overflow-wrap: anywhere; }
+      .table-header { padding: 14px 12px; }
+      .table-tools { width: 100%; }
+      .table-tools .btn-ghost { flex: 1 1 auto; justify-content: center; }
+      tbody td { padding: 10px 12px; }
     }
 
     /* Print (SOA-style ledger) */
@@ -409,11 +441,7 @@
       border-color: var(--border);
     }
     html[data-theme="dark"] .btn-ghost:hover { background: #1f2d52; }
-    html[data-theme="dark"] .btn-theme:hover {
-      background: rgba(212,175,55,0.12);
-      color: #f3d98b;
-      border-color: rgba(212,175,55,0.4);
-    }
+    html[data-theme="dark"] .header-theme-toggle:hover { background: #1f2d52; color: #f3d98b; }
     html[data-theme="dark"] .channel-chip { background: rgba(255,255,255,0.08); }
     html[data-theme="dark"] .phase-chip.deposit { background: rgba(245,158,11,0.16); color: #fcd34d; }
     html[data-theme="dark"] .phase-chip.downpayment { background: rgba(16,185,129,0.16); color: #6ee7b7; }
@@ -428,7 +456,7 @@
       html[data-theme="dark"] tbody td { color: #0f172a; border-color: #e2e8f0; }
     }
   </style>
-  <link rel="stylesheet" href="../css/soa.css?v=4">
+  <link rel="stylesheet" href="../css/soa.css?v=5">
   <script src="../js/soa.js?v=1" defer></script>
 </head>
 <body>
@@ -455,10 +483,15 @@
       const dark = theme === 'dark';
       document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
       themeButtons.forEach((themeButton) => {
-        themeButton.innerHTML = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '" style="width:14px;height:14px;"></i>' +
-          '<span>' + (dark ? 'Light Mode' : 'Dark Mode') + '</span>';
+        const icon = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '" style="width:14px;height:14px;"></i>';
+        themeButton.innerHTML = themeButton.hasAttribute('data-theme-icon-only')
+          ? icon
+          : icon + '<span>' + (dark ? 'Light Mode' : 'Dark Mode') + '</span>';
         themeButton.setAttribute('aria-pressed', String(dark));
         themeButton.setAttribute('aria-label', 'Switch to ' + (dark ? 'light' : 'dark') + ' mode');
+        if (themeButton.hasAttribute('data-theme-icon-only')) {
+          themeButton.title = 'Switch to ' + (dark ? 'light' : 'dark') + ' mode';
+        }
       });
       lucide.createIcons();
       if (persist) {
@@ -1102,10 +1135,6 @@
             <small id="sidebarRole">Role</small>
           </div>
         </div>
-        <button class="btn-logout-sidebar btn-theme" data-theme-toggle type="button" aria-label="Switch to dark mode" aria-pressed="false">
-          <i data-lucide="moon" style="width:14px;height:14px;"></i>
-          <span>Dark Mode</span>
-        </button>
         <button class="btn-logout-sidebar" id="logoutBtn">
           <i data-lucide="log-out" style="width:14px;height:14px;"></i>
           <span>Sign Out</span>
@@ -1130,6 +1159,9 @@
           </div>
         </div>
         <div class="header-right">
+          <button class="header-theme-toggle" data-theme-toggle data-theme-icon-only type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode">
+            <i data-lucide="moon" style="width:16px;height:16px;"></i>
+          </button>
           <div class="header-profile">
             <div class="header-profile-avatar" id="headerAvatar">—</div>
             <div class="header-profile-info">
@@ -1272,7 +1304,7 @@
                 <button class="btn-ghost" id="printLedgerBtn"><i data-lucide="printer" style="width:15px;height:15px;"></i> View SOA</button>
               </div>
             </div>
-            <div class="table-scroll">
+            <div class="table-scroll" role="region" aria-label="Installment schedule. Scroll horizontally to view all columns." tabindex="0">
               <table class="buyer-schedule-table">
                 <thead>
                   <tr>
@@ -1301,7 +1333,7 @@
                 <p>All transactions linked to your account — Holding, Reservation and installments</p>
               </div>
             </div>
-            <div class="table-scroll">
+            <div class="table-scroll" role="region" aria-label="Payment history. Scroll horizontally to view all columns." tabindex="0">
               <table>
                 <thead>
                   <tr>

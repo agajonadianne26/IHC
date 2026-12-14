@@ -1258,14 +1258,20 @@ try {
     }
 
     // ---- Portfolio report: aging + monthly collections + collection log ----
-    // GET ?action=portfolio_report[&officerId=][&from=Y-m-d&to=Y-m-d]
+    // GET ?action=portfolio_report[&officerId=][&period=week|&from=Y-m-d&to=Y-m-d]
     // Clerk Reports page (officerId = the clerk); admin may omit it for all.
     if ($action === 'portfolio_report') {
         $officerFilter = trim((string)($_GET['officerId'] ?? ''));
         $okDate = fn($d) => ($x = DateTimeImmutable::createFromFormat('!Y-m-d', $d)) && $x->format('Y-m-d') === $d;
         $todayD = new DateTimeImmutable($today);
-        $from = (string)($_GET['from'] ?? $todayD->format('Y-m-01'));
-        $to = (string)($_GET['to'] ?? $todayD->format('Y-m-t'));
+        if ((string)($_GET['period'] ?? '') === 'week') {
+            $monday = $todayD->modify('-' . ((int)$todayD->format('N') - 1) . ' days');
+            $from = $monday->format('Y-m-d');
+            $to = $monday->modify('+6 days')->format('Y-m-d');
+        } else {
+            $from = (string)($_GET['from'] ?? $todayD->format('Y-m-01'));
+            $to = (string)($_GET['to'] ?? $todayD->format('Y-m-t'));
+        }
         if (!$okDate($from) || !$okDate($to) || $from > $to) {
             http_response_code(400);
             echo json_encode(['success' => false, 'message' => 'Choose a valid From and To date.']);

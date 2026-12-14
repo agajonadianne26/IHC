@@ -2623,7 +2623,7 @@ html[data-theme="dark"] .page-tabs .page-tab:not(.active):hover {
 html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important; }
 
   </style>
-  <link rel="stylesheet" href="../css/soa.css?v=4">
+  <link rel="stylesheet" href="../css/soa.css?v=5">
 </head>
 <body>
 
@@ -2702,6 +2702,10 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         <a class="sidebar-link" href="#" data-page="notifications">
           <i data-lucide="bell"></i>
           <span>Notifications Log</span>
+        </a>
+        <a class="sidebar-link" href="#" data-page="password-requests">
+          <i data-lucide="key-round"></i>
+          <span>Password Requests</span>
         </a>
         <a class="sidebar-link" href="#" data-page="import">
           <i data-lucide="file-spreadsheet"></i>
@@ -3100,6 +3104,36 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
                 </tr>
               </thead>
               <tbody id="notifLogBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ============================
+             VIEW: CLIENT PASSWORD REQUESTS
+        ============================= -->
+        <section class="view" data-view="password-requests">
+          <div class="subhead">
+            <div>
+              <h2>Client Password Requests</h2>
+              <p>Pending password reset requests from your assigned clients.</p>
+            </div>
+            <button class="btn-primary" id="refreshClientPasswordRequests" type="button">
+              <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Refresh
+            </button>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Requested</th>
+                  <th>Client</th>
+                  <th>Email</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="clientPasswordRequestsBody">
+                <tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Open this page to load pending requests.</td></tr>
+              </tbody>
             </table>
           </div>
         </section>
@@ -6119,6 +6153,44 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       lucide.createIcons();
     }
 
+    async function loadClientPasswordRequests() {
+      const body = document.getElementById('clientPasswordRequestsBody');
+      if (!body) return;
+      body.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">Loading requests…</td></tr>';
+      try {
+        const params = new URLSearchParams({
+          action: 'list_client_requests',
+          actorId: String(currentUser.officerId || currentUser.id || ''),
+          _: String(Date.now())
+        });
+        const res = await fetch(API_BASE + '/php/api_password.php?' + params.toString(), {
+          headers: { 'Accept': 'application/json' }
+        });
+        const data = await res.json().catch(() => ({ success: false, message: 'Server error (HTTP ' + res.status + ').' }));
+        if (!res.ok || !data.success) throw new Error(data.message || 'Could not load client password requests.');
+        const requests = Array.isArray(data.requests) ? data.requests : [];
+        if (!requests.length) {
+          body.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-muted);">No pending password reset requests for your assigned clients.</td></tr>';
+          return;
+        }
+        body.innerHTML = requests.map((request) => {
+          const parsed = new Date(String(request.requestedAt || '').replace(' ', 'T'));
+          const requestedAt = Number.isNaN(parsed.getTime())
+            ? '—'
+            : parsed.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+          return '<tr>'
+            + '<td style="white-space:nowrap;font-size:11px;">' + escapeHtml(requestedAt) + '</td>'
+            + '<td class="client-cell"><strong>' + escapeHtml(request.name || request.email) + '</strong></td>'
+            + '<td class="clerk-cell">' + escapeHtml(request.email || '') + '</td>'
+            + '<td><span class="row-status warn"><span class="dot"></span>Pending review</span></td>'
+            + '</tr>';
+        }).join('');
+      } catch (error) {
+        body.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:24px;color:#b91c1c;">'
+          + escapeHtml(error.message || 'Could not load client password requests.') + '</td></tr>';
+      }
+    }
+
     /* ==========================================
        VIEW SWITCHING — Sidebar navigation
     ========================================== */
@@ -6126,6 +6198,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       clients:       ['Billing Dashboard', 'Assigned Accounts \u2022 Payment Monitoring'],
       payments:      ['Payments', 'Holding Fees \u2022 Down Payment \u2022 Monthly Amortization \u2022 PDC / Other'],
       notifications: ['Notifications Log', 'SMS & Email Reminder Dispatch History'],
+      'password-requests': ['Password Requests', 'Client password reset requests for your assigned accounts'],
       'holding-fee': ['Holding Fee', 'Record a holding fee and put a unit ON HOLD'],
       reservation:   ['Reservation Fee', 'Record a reservation fee and reserve a unit'],
       'new-contract': ['New Contract', 'Enroll a new buyer and create their payment schedule'],
@@ -6177,6 +6250,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
 
       if (name === 'payments') switchPaymentsTab(localStorage.getItem(paymentsTabKey) || 'holding-fees');
       if (name === 'notifications') renderNotifLog();
+      if (name === 'password-requests') loadClientPasswordRequests();
       if (name === 'import') { loadImportIncomplete(); loadImportBatches(); }
       // Account status pages: mount once, refresh on every visit.
       const acctPages = { 'acct-floating': ['acctFloating', 'ONGOING'], 'acct-finished': ['acctFinished', 'FINISHED'], 'acct-cancelled': ['acctCancelled', 'CANCELLED'], 'acct-review': ['acctReview', 'REVIEW'] };
@@ -6221,6 +6295,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         showView(link.dataset.page || 'clients');
       });
     });
+    document.getElementById('refreshClientPasswordRequests')?.addEventListener('click', loadClientPasswordRequests);
 
     const savedPage = localStorage.getItem(pageStorageKey);
     showView(savedPage || 'clients');

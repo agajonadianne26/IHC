@@ -124,14 +124,16 @@
   function syncPeriodButtons() {
     setLabel(localPeriodLabel(state.period));
   }
-  function setBusy(btn, value) {
+  function setBusy(btn, value, label) {
     if (!btn) return;
     if (value) {
-      btn.dataset.reportOrig = btn.innerHTML;
+      if (!btn.dataset.reportOrig) btn.dataset.reportOrig = btn.innerHTML;
       btn.disabled = true;
-      btn.textContent = 'Exporting...';
+      btn.setAttribute('aria-busy', 'true');
+      btn.textContent = label || 'Fetching data...';
     } else {
       btn.disabled = false;
+      btn.removeAttribute('aria-busy');
       if (btn.dataset.reportOrig) {
         btn.innerHTML = btn.dataset.reportOrig;
         delete btn.dataset.reportOrig;
@@ -171,13 +173,19 @@
     }
     return fetchJson(api('/php/api_admin.php?' + qs.toString()));
   }
-  async function fetchPortfolio(dues) {
-    const qs = new URLSearchParams({
-      action: 'portfolio_report',
-      from: dues.period.from,
-      to: dues.period.to,
-      _: String(Date.now())
-    });
+  async function fetchPortfolio() {
+    const params = { action: 'portfolio_report', _: String(Date.now()) };
+    if (state.period === 'week') {
+      params.period = 'week';
+    } else {
+      const ym = state.month || localISO(new Date()).slice(0, 7);
+      const parts = ym.split('-');
+      const y = Number(parts[0]);
+      const m = Number(parts[1]);
+      params.from = y + '-' + pad(m) + '-01';
+      params.to = y + '-' + pad(m) + '-' + pad(new Date(y, m, 0).getDate());
+    }
+    const qs = new URLSearchParams(params);
     return fetchJson(api('/php/api_admin.php?' + qs.toString()));
   }
   async function fetchForecast() {
@@ -418,14 +426,14 @@
     if (type === 'cashflow') {
       return { forecast: await fetchForecast() };
     }
-    const dues = await fetchDues();
-    if (type === 'dueoverdue') return { dues };
-    const portfolio = await fetchPortfolio(dues);
+    if (type === 'dueoverdue') return { dues: await fetchDues() };
+    const [dues, portfolio] = await Promise.all([fetchDues(), fetchPortfolio()]);
     return { dues, portfolio };
   }
   async function loadAll() {
-    const dues = await fetchDues();
-    const [portfolio, forecast] = await Promise.all([fetchPortfolio(dues), fetchForecast()]);
+    const [dues, portfolio, forecast] = await Promise.all([
+      fetchDues(), fetchPortfolio(), fetchForecast()
+    ]);
     return { dues, portfolio, forecast };
   }
 
@@ -486,9 +494,10 @@
     if (busy) return;
     if (type === 'projection') { downloadProjection(); return; }
     busy = true;
-    setBusy(btn, true);
+    setBusy(btn, true, 'Fetching data...');
     try {
       const data = await loadFor(type);
+      setBusy(btn, true, 'Preparing Excel...');
       const sheet = sheetFor(type, data);
       const dues = data.dues || null;
       await saveWorkbook(reportBaseName(type, dues), [sheet]);
@@ -506,9 +515,10 @@
   async function exportAll(btn) {
     if (busy) return;
     busy = true;
-    setBusy(btn, true);
+    setBusy(btn, true, 'Fetching data...');
     try {
       const data = await loadAll();
+      setBusy(btn, true, 'Preparing Excel...');
       const sheets = [
         buildCollectionSheet(data.dues, data.portfolio),
         buildCashflowSheet(data.forecast),

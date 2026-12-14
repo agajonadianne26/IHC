@@ -46,6 +46,17 @@ function findAccount(PDO $pdo, string $emailLower): ?array {
     }
     return null;
 }
+function findClientAccount(PDO $pdo, string $emailLower): ?array {
+    try {
+        $s = $pdo->prepare('SELECT id, full_name FROM client_accounts WHERE LOWER(email) = ? LIMIT 1');
+        $s->execute([$emailLower]);
+        $r = $s->fetch();
+        if ($r) return ['type' => 'client', 'table' => 'client_accounts', 'id' => (int)$r['id'], 'name' => (string)$r['full_name']];
+    } catch (PDOException $e) {
+        if ((string)$e->getCode() !== '42S02') throw $e;
+    }
+    return null;
+}
 function setPassword(PDO $pdo, array $acct, string $hash, int $must): void {
     $pdo->prepare("UPDATE `{$acct['table']}` SET password_hash = ?, must_change_password = ? WHERE id = ?")
         ->execute([$hash, $must, $acct['id']]);
@@ -56,27 +67,74 @@ function requireAdmin(PDO $pdo, $actorId): void {
     $r = $s->fetch();
     if (!$r || strtolower(trim((string)$r['role'])) !== 'admin') out(['success' => false, 'message' => 'Admin access required.'], 403);
 }
+function requireClerkOrAdmin(PDO $pdo, $actorId): string {
+    $s = $pdo->prepare('SELECT role FROM officers WHERE id = ? LIMIT 1');
+    $s->execute([(string)$actorId]);
+    $r = $s->fetch();
+    $role = $r ? strtolower(trim((string)$r['role'])) : '';
+    if (!in_array($role, ['clerk', 'admin'], true)) {
+        out(['success' => false, 'message' => 'Clerk access required.'], 403);
+    }
+    return $role;
+}
 
 $in = json_decode(file_get_contents('php://input') ?: '', true);
 if (!is_array($in)) $in = [];
 $action = (string)($_GET['action'] ?? $in['action'] ?? '');
 
 try {
-    // --- Public: staff member asks for a reset ------------------------
+    // --- Public: staff member or client asks for a reset --------------
     if ($action === 'request_reset') {
         $email = strtolower(trim((string)($in['email'] ?? '')));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) out(['success' => false, 'message' => 'Enter a valid email address.'], 400);
-        $acct = findAccount($pdo, $email);
-        if ($acct) {
-            $dup = $pdo->prepare("SELECT id FROM password_reset_requests WHERE LOWER(email) = ? AND status = 'pending' LIMIT 1");
-            $dup->execute([$email]);
+        $accounts = array_filter([findAccount($pdo, $email), findClientAccount($pdo, $email)]);
+        foreach ($accounts as $acct) {
+            $dup = $pdo->prepare("SELECT id FROM password_reset_requests WHERE LOWER(email) = ? AND account_type = ? AND status = 'pending' LIMIT 1");
+            $dup->execute([$email, $acct['type']]);
             if (!$dup->fetch()) {
                 $pdo->prepare('INSERT INTO password_reset_requests (email, account_type, account_name) VALUES (?, ?, ?)')
                     ->execute([$email, $acct['type'], $acct['name']]);
             }
         }
         // Same answer whether or not the account exists.
-        out(['success' => true, 'message' => 'If that email belongs to a staff account, a reset request has been sent to the administrator.']);
+        out(['success' => true, 'message' => 'If that email belongs to an account, its password reset request has been sent for review.']);
+    }
+
+    // --- Clerk: pending client reset requests for assigned accounts ----
+    if ($action === 'list_client_requests') {
+        $actorId = (string)($_GET['actorId'] ?? '');
+        $role = requireClerkOrAdmin($pdo, $actorId);
+        $assignedEmails = null;
+        if ($role === 'clerk') {
+            $assignedEmails = [];
+            $assigned = $pdo->prepare(
+                "SELECT DISTINCT LOWER(email) AS email FROM contracts
+                 WHERE officer_id = ? AND email IS NOT NULL AND TRIM(email) <> ''"
+            );
+            $assigned->execute([$actorId]);
+            foreach ($assigned->fetchAll(PDO::FETCH_COLUMN) as $email) {
+                $assignedEmails[(string)$email] = true;
+            }
+        }
+
+        $rows = $pdo->query(
+            "SELECT id, email, account_name, requested_at
+             FROM password_reset_requests
+             WHERE account_type = 'client' AND status = 'pending'
+             ORDER BY requested_at DESC, id DESC"
+        )->fetchAll();
+        $requests = [];
+        foreach ($rows as $r) {
+            if ($assignedEmails !== null && !isset($assignedEmails[strtolower((string)$r['email'])])) continue;
+            $requests[] = [
+                'id' => (int)$r['id'],
+                'email' => (string)$r['email'],
+                'name' => (string)($r['account_name'] ?? ''),
+                'requestedAt' => (string)$r['requested_at'],
+                'status' => 'pending',
+            ];
+        }
+        out(['success' => true, 'requests' => $requests]);
     }
 
     // --- Admin: list pending requests ---------------------------------
@@ -85,7 +143,7 @@ try {
         $rows = $pdo->query("SELECT r.id, r.email, r.account_type, r.account_name, r.requested_at, o.role
                      FROM password_reset_requests r
                      LEFT JOIN officers o ON LOWER(o.email) = LOWER(r.email)
-                     WHERE r.status = 'pending' ORDER BY r.id")->fetchAll();
+                     WHERE r.account_type = 'staff' AND r.status = 'pending' ORDER BY r.id")->fetchAll();
         out(['success' => true, 'requests' => array_map(fn($r) => [
             'id' => (int)$r['id'], 'email' => $r['email'], 'type' => $r['account_type'],
             'name' => $r['account_name'], 'role' => $r['role'], 'requestedAt' => $r['requested_at'],
@@ -102,6 +160,9 @@ try {
         $s->execute([$id]);
         $req = $s->fetch();
         if (!$req) out(['success' => false, 'message' => 'Request not found or already handled.'], 404);
+        if ((string)$req['account_type'] !== 'staff') {
+            out(['success' => false, 'message' => 'This request is not a staff password reset.'], 403);
+        }
 
         if ($decision === 'reject') {
             $pdo->prepare("UPDATE password_reset_requests SET status = 'rejected', resolved_at = NOW(), resolved_by = ? WHERE id = ?")
