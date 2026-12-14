@@ -1036,6 +1036,9 @@
     .status-badge.overdue { background: var(--accent-rose-bg); color: #9f1239; }
     .status-badge.overdue .dot { background: var(--accent-rose); }
 
+    .status-badge.current { background: #eff6ff; color: #1d4ed8; }
+    .status-badge.current .dot { background: #3b82f6; }
+
     .account-status-badge {
       display: inline-flex;
       align-items: center;
@@ -1056,6 +1059,28 @@
     .account-status-badge.account-cancelled .dot { background: #94a3b8; }
     .account-status-badge.account-review { background: var(--accent-amber-bg); color: #92400e; }
     .account-status-badge.account-review .dot { background: var(--accent-amber); }
+
+    #tableBody .status-badge,
+    #tableBody .account-status-badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 5px 12px;
+      border: 1px solid transparent;
+    }
+    #tableBody .status-badge.paid,
+    #tableBody .account-status-badge.account-active { border-color: rgba(16,185,129,0.45); }
+    #tableBody .status-badge.current,
+    #tableBody .account-status-badge.account-finished { border-color: rgba(59,130,246,0.45); }
+    #tableBody .status-badge.due-soon,
+    #tableBody .account-status-badge.account-review { border-color: rgba(245,158,11,0.55); }
+    #tableBody .status-badge.overdue { border-color: rgba(225,29,72,0.45); }
+    #tableBody .account-status-badge.account-cancelled { border-color: rgba(100,116,139,0.45); }
+
+    #tableBody tr.st-overdue { background: #fef2f2; }
+    #tableBody tr.st-soon { background: #fffbeb; }
+    #tableBody tr.st-review { background: #fffbeb; }
+    #tableBody tr.st-cancelled { background: #f1f5f9; }
+    #tableBody tr.st-good { background: #f0fdf4; }
 
     .notif-badge {
       display: inline-flex;
@@ -2253,6 +2278,11 @@
     html[data-theme="dark"] .account-status-badge.account-finished { background: rgba(59,130,246,0.16); color: #93c5fd; }
     html[data-theme="dark"] .account-status-badge.account-cancelled { background: #232d4a; color: var(--text-secondary); }
     html[data-theme="dark"] .account-status-badge.account-review { background: rgba(245,158,11,0.16); color: #fcd34d; }
+    html[data-theme="dark"] #tableBody tr.st-overdue { background: rgba(225,29,72,0.13); }
+    html[data-theme="dark"] #tableBody tr.st-soon,
+    html[data-theme="dark"] #tableBody tr.st-review { background: rgba(245,158,11,0.11); }
+    html[data-theme="dark"] #tableBody tr.st-cancelled { background: rgba(148,163,184,0.13); }
+    html[data-theme="dark"] #tableBody tr.st-good { background: rgba(16,185,129,0.11); }
 
     /* Scrollbars */
     html[data-theme="dark"] .table-scroll { scrollbar-color: #475569 #0d1526; }
@@ -4238,9 +4268,15 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         const statusLabel = getStatusLabel(row);
         const notifLabel = getNotifLabel(row.notification);
         const globalIdx = myContracts.indexOf(row);
+        const rowCls = row.accountStatusClass === 'account-cancelled' ? 'st-cancelled'
+          : row.status === 'overdue' ? 'st-overdue'
+          : row.status === 'due-soon' ? 'st-soon'
+          : row.accountStatusClass === 'account-review' ? 'st-review'
+          : (row.accountStatusClass === 'account-finished' || row.status === 'paid') ? 'st-good'
+          : '';
 
         return `
-          <tr>
+          <tr${rowCls ? ` class="${rowCls}"` : ''}>
             <td><div class="client-cell"><strong>${escapeHtml(row.client)}</strong><small>${escapeHtml(row.property)}</small></div></td>
             <td><span class="contract-id">${escapeHtml(row.id)}</span></td>
             <td><span class="account-status-badge ${row.accountStatusClass}"><span class="dot"></span>${escapeHtml(row.accountStatus)}</span></td>

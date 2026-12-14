@@ -50,6 +50,7 @@ soa_ensure_schema($pdo);
 // officers.officer_code — the clerk's code in the collection Excel (php/api_import.php).
 require_once __DIR__ . '/legacy-import.php';
 try { ihc_ensure_officer_code($pdo); } catch (Throwable $e) { /* keep serving */ }
+try { ihc_ensure_account_class($pdo); } catch (Throwable $e) { /* keep serving */ }
 
 try {
     $action = isset($_GET['action']) ? (string)$_GET['action'] : 'overview';
@@ -180,6 +181,7 @@ try {
                 'nextAmount'     => $next ? (float)$next['amount'] : 0.0,
                 'nextType'       => $next ? (string)$next['kind'] : (!empty($schedule['onHold']) ? 'needs_monthly' : 'settled'),
                 'status'         => $status,
+                'accountClass'   => strtoupper(trim((string)($c['account_class'] ?? ''))),
                 'officerId'      => trim((string)($c['officer_id'] ?? '')),
             ];
         };

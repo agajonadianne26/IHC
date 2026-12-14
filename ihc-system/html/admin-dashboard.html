@@ -118,6 +118,48 @@
     .row-status.danger { background: var(--accent-rose-bg); color: #9f1239; }
     .row-status.danger .dot { background: var(--accent-rose); }
 
+    .account-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .account-status-badge .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .account-status-badge.account-active { background: var(--accent-emerald-bg); color: #065f46; }
+    .account-status-badge.account-active .dot { background: var(--accent-emerald); }
+    .account-status-badge.account-finished { background: #eff6ff; color: #1d4ed8; }
+    .account-status-badge.account-finished .dot { background: #3b82f6; }
+    .account-status-badge.account-cancelled { background: #f1f5f9; color: #475569; }
+    .account-status-badge.account-cancelled .dot { background: #94a3b8; }
+    .account-status-badge.account-review { background: var(--accent-amber-bg); color: #92400e; }
+    .account-status-badge.account-review .dot { background: var(--accent-amber); }
+
+    #clientsBody .row-status,
+    #clientsBody .account-status-badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 5px 12px;
+      border: 1px solid transparent;
+    }
+    #clientsBody .row-status.ok,
+    #clientsBody .account-status-badge.account-active { border-color: rgba(16,185,129,0.45); }
+    #clientsBody .account-status-badge.account-finished { border-color: rgba(59,130,246,0.45); }
+    #clientsBody .row-status.warn,
+    #clientsBody .account-status-badge.account-review { border-color: rgba(245,158,11,0.55); }
+    #clientsBody .row-status.danger { border-color: rgba(225,29,72,0.45); }
+    #clientsBody .account-status-badge.account-cancelled { border-color: rgba(100,116,139,0.45); }
+
+    #clientsBody tr.st-overdue { background: #fef2f2; }
+    #clientsBody tr.st-soon { background: #fffbeb; }
+    #clientsBody tr.st-review { background: #fffbeb; }
+    #clientsBody tr.st-cancelled { background: #f1f5f9; }
+    #clientsBody tr.st-good { background: #f0fdf4; }
+
     .subhead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; }
     .subhead h2 { font-size: 15px; font-weight: 700; }
     .subhead p { font-size: 11px; color: var(--text-secondary); margin-top: 3px; }
@@ -1627,6 +1669,15 @@
     html[data-theme="dark"] .row-status.danger,
     html[data-theme="dark"] .status-badge.overdue,
     html[data-theme="dark"] .notif-badge.failed { color: #fda4af; }
+    html[data-theme="dark"] .account-status-badge.account-active { background: rgba(16,185,129,0.16); color: #6ee7b7; }
+    html[data-theme="dark"] .account-status-badge.account-finished { background: rgba(59,130,246,0.16); color: #93c5fd; }
+    html[data-theme="dark"] .account-status-badge.account-cancelled { background: #232d4a; color: var(--text-secondary); }
+    html[data-theme="dark"] .account-status-badge.account-review { background: rgba(245,158,11,0.16); color: #fcd34d; }
+    html[data-theme="dark"] #clientsBody tr.st-overdue { background: rgba(225,29,72,0.13); }
+    html[data-theme="dark"] #clientsBody tr.st-soon,
+    html[data-theme="dark"] #clientsBody tr.st-review { background: rgba(245,158,11,0.11); }
+    html[data-theme="dark"] #clientsBody tr.st-cancelled { background: rgba(148,163,184,0.13); }
+    html[data-theme="dark"] #clientsBody tr.st-good { background: rgba(16,185,129,0.11); }
 
     /* Scrollbars */
     html[data-theme="dark"] .table-scroll { scrollbar-color: #475569 #0d1526; }
@@ -2536,12 +2587,20 @@
                 <option value="">All clerks</option>
               </select>
               <select id="clientStatusFilter" aria-label="Filter clients by status"
-                      style="height:38px; min-width:190px; border:1px solid var(--border); border-radius:6px; padding:0 10px; font-family:inherit; font-size:12px;">
+                      style="height:38px; min-width:200px; border:1px solid var(--border); border-radius:6px; padding:0 10px; font-family:inherit; font-size:12px;">
                 <option value="">All statuses</option>
-                <option value="overdue">Overdue</option>
-                <option value="due-soon">Due Soon</option>
-                <option value="current">Current</option>
-                <option value="paid">Settled</option>
+                <optgroup label="Payment">
+                  <option value="overdue">Overdue</option>
+                  <option value="due-soon">Due Soon</option>
+                  <option value="current">Current</option>
+                  <option value="paid">Settled</option>
+                </optgroup>
+                <optgroup label="Account">
+                  <option value="acct:ONGOING">Active</option>
+                  <option value="acct:FINISHED">Fully Paid</option>
+                  <option value="acct:CANCELLED">Cancelled</option>
+                  <option value="acct:REVIEW">For Review</option>
+                </optgroup>
               </select>
               <input id="clientSearch" type="text" placeholder="Search client, email, contract, property"
                      style="height:38px; min-width:260px; border:1px solid var(--border); border-radius:6px; padding:0 12px; font-family:inherit; font-size:12px;">
@@ -2578,12 +2637,13 @@
                     <th scope="col">Paid</th>
                     <th scope="col">Balance</th>
                     <th scope="col">Next Due</th>
+                    <th scope="col">Account Status</th>
                     <th scope="col">Status</th>
                     <th scope="col">Reassign</th>
                   </tr>
                 </thead>
                 <tbody id="clientsBody">
-                  <tr><td colspan="10" style="text-align:center; padding:24px; color:var(--text-muted);">Loading clients…</td></tr>
+                  <tr><td colspan="11" style="text-align:center; padding:24px; color:var(--text-muted);">Loading clients…</td></tr>
                 </tbody>
               </table>
             </div>
@@ -4924,6 +4984,14 @@ function applyCashFlow(cf) {
     const STATUS_LABEL = { paid:'Settled', current:'Current', 'due-soon':'Due Soon', overdue:'Overdue' };
     const STATUS_CLASS  = { paid:'ok', current:'ok', 'due-soon':'warn', overdue:'danger' };
 
+    const ACCT_LABEL = { ONGOING:'Active', FINISHED:'Fully Paid', CANCELLED:'Cancelled', REVIEW:'For Review' };
+    const ACCT_CLASS = { ONGOING:'account-active', FINISHED:'account-finished', CANCELLED:'account-cancelled', REVIEW:'account-review' };
+    const acctKey = c => (ACCT_LABEL[c.accountClass] ? c.accountClass : 'REVIEW');
+    const acctBadgeHTML = c => {
+      const k = acctKey(c);
+      return '<span class="account-status-badge '+ACCT_CLASS[k]+'"><span class="dot"></span>'+ACCT_LABEL[k]+'</span>';
+    };
+
     // Only real clerks can own accounts (not admin / inventory admin).
     function clerkOnlyOptions(){
       return (teamData?.clerks || [])
@@ -5009,6 +5077,13 @@ function applyCashFlow(cf) {
     function clientRowHTML(c){
       const cls = STATUS_CLASS[c.status] || 'ok';
       const label = STATUS_LABEL[c.status] || c.status;
+      const acct = acctKey(c);
+      const rowCls = acct === 'CANCELLED' ? 'st-cancelled'
+        : c.status === 'overdue' ? 'st-overdue'
+        : c.status === 'due-soon' ? 'st-soon'
+        : acct === 'REVIEW' ? 'st-review'
+        : (acct === 'FINISHED' || c.status === 'paid') ? 'st-good'
+        : '';
       const due = c.nextDueDate ? formatDate(c.nextDueDate) : '<span style="color:var(--text-muted);">—</span>';
       const prop = c.propertyAddress ? teamEsc(c.propertyAddress) : '<span style="color:var(--text-muted);">—</span>';
       const owner = c.ownerId
@@ -5021,7 +5096,7 @@ function applyCashFlow(cf) {
       const reassignHtml = c.ownerId
         ? reassignOptions(c.ownerId)
         : '<option value="" selected>Assign to…</option>' + clerkOnlyOptions();
-      return '<tr>'
+      return '<tr' + (rowCls ? ' class="' + rowCls + '"' : '') + '>'
         + selCell
         + '<td><strong>'+teamEsc(c.name)+'</strong><br><span style="font-size:10px;color:var(--text-muted);">'+teamEsc(c.email)+'</span></td>'
         + '<td style="font-size:11px;">'+prop+'</td>'
@@ -5031,6 +5106,7 @@ function applyCashFlow(cf) {
         + '<td style="white-space:nowrap;">'+formatPHP(c.paid)+'</td>'
         + '<td style="white-space:nowrap; font-weight:600;">'+formatPHP(c.balance)+'</td>'
         + '<td style="white-space:nowrap; font-size:11px;">'+due+'</td>'
+        + '<td>'+acctBadgeHTML(c)+'</td>'
         + '<td><span class="row-status '+cls+'"><span class="dot"></span>'+label+'</span></td>'
         + '<td><select class="reassign-select" data-contract="'+c.contractId+'" style="height:30px;border:1px solid var(--border);border-radius:6px;padding:0 8px;font-size:11px;">'+reassignHtml+'</select></td>'
         + '</tr>';
@@ -5059,8 +5135,10 @@ function applyCashFlow(cf) {
       const all = flattenClients();
       const list = all.filter(c =>
         (!selectedClerk || (selectedClerk === '__unassigned__' ? !c.ownerId : String(c.ownerId) === selectedClerk))
-        && (!selectedStatus || c.status === selectedStatus)
-        && (!search || [c.name, c.email, c.accountCode, c.propertyAddress, c.ownerName]
+        && (!selectedStatus || (selectedStatus.indexOf('acct:') === 0
+              ? acctKey(c) === selectedStatus.slice(5)
+              : c.status === selectedStatus))
+        && (!search || [c.name, c.email, c.accountCode, c.propertyAddress, c.ownerName, ACCT_LABEL[acctKey(c)]]
             .some(v => String(v == null ? '' : v).toLowerCase().includes(search)))
       );
       list.sort((a, b) => {
@@ -5078,7 +5156,7 @@ function applyCashFlow(cf) {
       const bulkMode = viewingUnassigned && canManageStaff;
 
       if(!list.length){
-        body.innerHTML = '<tr><td colspan="11" style="text-align:center; padding:24px; color:var(--text-muted);">'
+        body.innerHTML = '<tr><td colspan="12" style="text-align:center; padding:24px; color:var(--text-muted);">'
           + (all.length ? 'No clients match the selected clerk, status, and search.' : 'No clients enrolled yet.')
           + '</td></tr>';
         syncBulkUI(list, bulkMode, viewingUnassigned);
@@ -5196,7 +5274,7 @@ function applyCashFlow(cf) {
       const teamBody = document.getElementById('teamBody');
       const clientsBody = document.getElementById('clientsBody');
       if(teamBody) teamBody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted);">Loading team…</td></tr>';
-      if(clientsBody) clientsBody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:24px; color:var(--text-muted);">Loading clients…</td></tr>';
+      if(clientsBody) clientsBody.innerHTML = '<tr><td colspan="11" style="text-align:center; padding:24px; color:var(--text-muted);">Loading clients…</td></tr>';
       try{
         const res = await fetch(API_BASE + '/php/api_admin.php?action=team');
         const data = await res.json();
@@ -5206,7 +5284,7 @@ function applyCashFlow(cf) {
         renderClients();
       }catch(err){
         const teamErr = '<tr><td colspan="8" style="text-align:center; padding:24px; color:#b91c1c;">'+teamEsc(err.message)+'</td></tr>';
-        const clientErr = '<tr><td colspan="10" style="text-align:center; padding:24px; color:#b91c1c;">'+teamEsc(err.message)+'</td></tr>';
+        const clientErr = '<tr><td colspan="11" style="text-align:center; padding:24px; color:#b91c1c;">'+teamEsc(err.message)+'</td></tr>';
         if(teamBody) teamBody.innerHTML = teamErr;
         if(clientsBody) clientsBody.innerHTML = clientErr;
       }
