@@ -285,3 +285,17 @@ function ihc_class_from_remarks(string $remarks): ?string {
     if (in_array($u, ['FULLY PAID', 'FULLYPAID', 'FULLY-PAID'], true)) $u = 'FINISHED';
     return in_array($u, ['ONGOING', 'FINISHED', 'CANCELLED'], true) ? $u : null;
 }
+
+/**
+ * Is this contract an ACTIVE account?
+ * Active = still being collected: not Fully Paid / Cancelled (account_class,
+ * set from the REMARKS column) and its Excel Status is not Cancelled,
+ * For Cancellation or Bad Debts. Everything else (CURRENT, PAST DUE, ADVANCE,
+ * NEW RS, Floating, accounts not yet classified, ...) counts as active.
+ */
+function ihc_is_active_account(array $c): bool {
+    $class = strtoupper(trim((string)($c['account_class'] ?? '')));
+    if ($class === 'FINISHED' || $class === 'CANCELLED') return false;
+    $st = strtoupper(trim(preg_replace('/\s+/', ' ', (string)($c['account_status'] ?? ''))));
+    return !in_array($st, ['CANCELLED', 'FOR CANCELLATION', 'BAD DEBTS'], true);
+}
