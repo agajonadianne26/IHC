@@ -6,3 +6,12 @@ graphify-out/
 
 skills-lock.json
 
+
+# Secrets, logs, client data and archives — never commit.
+.env
+*.log
+ihc-system/database/*.sql
+!ihc-system/database/schema*.sql
+*.zip
+batch*.csv
+node_modules/

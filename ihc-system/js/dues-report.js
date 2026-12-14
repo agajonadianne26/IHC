@@ -19,7 +19,6 @@
   'use strict';
 
   const CSS = `
-  .dues-bar input[type="month"] { display:none !important; }
   .dues-kpi:not([data-card]) { transition:transform .2s ease, box-shadow .2s ease; }
 .dues-kpi:not([data-card]):hover { transform:translateY(-4px) !important; box-shadow:0 12px 28px rgba(0,0,0,.45) !important; }
   .dues-wrap { display:flex; flex-direction:column; gap:16px; }
@@ -411,7 +410,7 @@
   const MODAL_PAGE = 25;
   // Cards whose modal gets the This week / This month / This year filter
   // (Projected Annual Collections and Amount collected are excluded).
-  const MODAL_PERIOD_CARDS = { actualDue: 1, arrears: 1, totalDue: 1, unpaid: 1, floating: 1 };
+  const MODAL_PERIOD_CARDS = { actualDue: 1, arrears: 1, totalDue: 1, unpaid: 1 }; // floating accounts have no due dates, so no period buttons
   let modalEl = null;
   let modalState = { q: '', clerk: '', page: 1, sort: { key: 'amount', dir: -1 }, period: '' };
   let modalData = {
@@ -629,8 +628,15 @@
       if (modalState.period) {
         // Filter by oldest unpaid due date; accounts with no date are hidden.
         const range = modalPeriodRange(modalState.period);
-        const od = a.oldestDue ? String(a.oldestDue) : '';
-        if (!range || !od || od < range.from || od > range.to) return false;
+        if (!range) return false;
+        // A range that covers the whole report period narrows nothing, so it
+        // must not hide accounts that have no unpaid due date (fully paid in
+        // the period, or owing only from earlier periods).
+        const coversAll = modalData.from && modalData.to && range.from <= String(modalData.from).slice(0, 10) && range.to >= String(modalData.to).slice(0, 10);
+        if (!coversAll) {
+          const od = a.oldestDue ? String(a.oldestDue) : '';
+          if (!od || od < range.from || od > range.to) return false;
+        }
       }
       if (!q) return true;
       return [a.client, a.accountCode, a.legacyCode, a.property, a.clerk, a.phase]
@@ -766,6 +772,8 @@
     
 const state = {
     period: 'month',
+    autoFallback: true,
+    fallbackFrom: '',
     month: thisMonth(),
     preDateOption: 'month',
     selectedDate: '',
@@ -775,6 +783,7 @@ const state = {
     officer: o.officerId || '',
     phase: '',
     perf: '',
+    status: '',
     q: '',
     data: null,
     allClerks: null
@@ -795,10 +804,11 @@ const state = {
           '</div>' +
         '</div>' +
         '<div class="dues-bar">' +
-          '<input type="month" data-el="month" aria-label="Filter by month" title="Select month">' +
+          '<input type="month" data-el="month" aria-label="Filter by month" title="Select a whole month">' +
           '<input type="date" data-el="date" aria-label="Filter by date" title="Select exact date">' +
   (o.showClerks ? '<select data-el="officer" aria-label="Clerk"><option value="">All clerks</option></select>' : '') +
           '<select data-el="phase" aria-label="Property phase"><option value="">All phases</option></select>' +
+          '<select data-el="status" aria-label="Account status"><option value="">All accounts</option><option value="active">Active accounts</option></select>' +
           '<select data-el="perf" aria-label="Payment performance"><option value="">All performance</option><option value="Good">Good payers</option><option value="Fair">Fair</option><option value="Poor">Poor</option><option value="New">New (no history)</option></select>' +
           '<label class="chk" data-el="overdueLbl"><input type="checkbox" data-el="overdue"> Include overdue from earlier</label>' +
           '<input type="search" class="grow" data-el="q" placeholder="Search client, account no., Excel code or property">' +
@@ -901,7 +911,7 @@ const state = {
     sub: unpaidSub, action: 'unpaid' },
   { k: '#0ea5e9', label: 'Projected Annual Collections', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • annual projection', action: 'expected' },
   { k: '#64748b', label: 'Floating accounts', amount: php(t.needsMonthlyBalance || 0), sub: (t.needsMonthlyCount || 0) + ' account(s) • no monthly yet, not in dues', action: 'floating' },
-    { k: '#14b8a6', label: 'Total accounts', amount: String(t.accountCount || 0), sub: o.showClerks ? (d.clerks.length + ' clerk(s) • click to view accounts by clerk') : 'accounts in this view', action: o.showClerks ? 'accounts' : '' },
+    { k: '#14b8a6', label: 'Total accounts', amount: String(t.accountCount || 0), sub: (d.activeAccounts != null ? d.activeAccounts + ' active • ' : '') + (o.showClerks ? (d.clerks.length + ' clerk(s) • click to view accounts by clerk') : 'accounts in this view'), action: o.showClerks ? 'accounts' : '' },
 ].map(c =>
   '<div class="dues-kpi" style="--k:' + c.k + ';"' + (c.action ? ' data-card="' + c.action + '" role="button" tabindex="0" aria-label="Show the accounts behind ' + esc(c.label) + '"' : '') + '>' +
     '<small>' + esc(c.label) + (c.tag ? '<em>' + esc(c.tag) + '</em>' : '') + '</small>' +
@@ -923,6 +933,7 @@ const state = {
       const scope = [];
       if (f.phase) scope.push('phase: ' + (f.phase === '__none__' ? 'no phase' : phaseLabel(f.phase)));
       if (f.perf) scope.push('payment performance: ' + f.perf);
+      if (f.activeOnly) scope.push('active accounts only');
       if (f.q) scope.push('search: "' + f.q + '"');
       if (f.unpaidOnly) scope.push('unpaid only (overdue)');
       $('scope').hidden = !scope.length;
@@ -994,16 +1005,48 @@ if (state.selectedDate) {
 if (state.officer) qs.set('officerId', state.officer);
 if (state.phase) qs.set('phase', state.phase);
 if (state.perf) qs.set('perf', state.perf);
+if (state.status) qs.set('status', state.status);
 if (state.q) qs.set('q', state.q);
       try {
         const res = await fetch(o.apiBase + '/php/api_admin.php?' + qs.toString(), { cache: 'no-store' });
-        const data = await res.json();
+        let data = await res.json();
         if (seq !== reqSeq) return;
         if (!res.ok || !data.success) throw new Error(data.message || 'Could not load dues.');
         // Keep the full clerk list for the dropdown while filtered to one clerk.
         if (o.showClerks && !state.officer) state.allClerks = data.clerks;
+        // First load only: the current month is often empty right after a month
+        // rolls over (the new workbook is not imported yet). Instead of showing
+        // an all-zero report, step back to the latest month that has data.
+        const emptyView = (x) => !Number((x.totals || {}).actualDue || 0) && !Number((x.totals || {}).collected || 0);
+        if (state.autoFallback) {
+          state.autoFallback = false;
+          if (state.period === 'month' && !state.selectedDate && !state.officer && emptyView(data)) {
+            let ym = state.month;
+            for (let i = 0; i < 6; i++) {
+              ym = shiftMonth(ym, -1);
+              const r = monthRange(ym);
+              const q2 = new URLSearchParams(qs);
+              q2.set('from', r.from); q2.set('to', r.to);
+              const res2 = await fetch(o.apiBase + '/php/api_admin.php?' + q2.toString(), { cache: 'no-store' });
+              const d2 = await res2.json();
+              if (seq !== reqSeq) return;
+              if (res2.ok && d2.success && !emptyView(d2)) {
+                state.fallbackFrom = state.month;
+                state.month = ym;
+                $('month').value = ym;
+                data = d2;
+                break;
+              }
+            }
+          }
+        }
         state.data = data;
         render();
+        if (state.fallbackFrom) {
+          $('note').hidden = false;
+          $('note').textContent = 'No data for ' + fmtMonthLabel(state.fallbackFrom) + ' yet (its Excel has not been imported). Showing ' + fmtMonthLabel(state.month) + ', the latest month with data.';
+          state.fallbackFrom = '';
+        }
         $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
       } catch (err) {
         if (seq !== reqSeq) return;
@@ -1158,6 +1201,7 @@ $('overdue').addEventListener('change', (e) => {
     refresh();
 });
     $('perf').addEventListener('change', (e) => { state.perf = e.target.value; refresh(); });
+    $('status').addEventListener('change', (e) => { state.status = e.target.value; refresh(); });
     $('phase').addEventListener('change', (e) => { state.phase = e.target.value; refresh(); });
     // The search runs on the server, so it is debounced to avoid a request per keystroke.
     let qTimer = null;

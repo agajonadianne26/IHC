@@ -90,6 +90,12 @@ function imp_date($v): ?string {
     } elseif (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/', $s, $m)) {
         [$mo, $d, $y] = [(int)$m[1], (int)$m[2], (int)$m[3]];
         if ($y < 100) $y += 2000;
+    } elseif (preg_match('/^\d{5}(\.\d+)?$/', $s)) {
+        // Excel serial date (days since 1899-12-30), e.g. 46358 => 2026-12-...
+        $serial = (int)floor((float)$s);
+        if ($serial < 32874 || $serial > 73050) return null; // ~1990..2099
+        $dt = (new DateTimeImmutable('1899-12-30'))->modify('+' . $serial . ' days');
+        [$y, $mo, $d] = [(int)$dt->format('Y'), (int)$dt->format('n'), (int)$dt->format('j')];
     } else {
         return null;
     }

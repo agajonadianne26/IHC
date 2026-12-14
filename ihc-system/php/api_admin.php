@@ -36,7 +36,7 @@ try {
     $pdo = ihc_pdo();
 } catch (Throwable $e) {
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Database connection failed: ' . $e->getMessage()]);
+    echo json_encode(['success' => false, 'message' => 'Database connection failed.']);
     exit;
 }
 
@@ -99,6 +99,8 @@ try {
     )->fetchAll();
     $existing = [];
     foreach ($contractRows as $c) $existing[(int)$c['id']] = true;
+    $activeIds = [];
+    foreach ($contractRows as $c) if (ihc_is_active_account($c)) $activeIds[(int)$c['id']] = true;
     // Drop orphan payments left behind by deleted contracts (e.g. CON-7).
     $livePaid = [];
     foreach ($paidByContract as $k => $v) if (isset($existing[$k])) $livePaid[$k] = $v;
@@ -740,6 +742,7 @@ try {
         $perfFilter   = trim((string)($_GET['perf'] ?? ''));       // '' = all, else Good|Fair|Poor|New
         $qFilter      = trim((string)($_GET['q'] ?? ''));          // free text (client / code / property)
         $unpaidOnly   = (string)($_GET['unpaidOnly'] ?? '0') === '1'; // only accounts that still owe
+        $activeOnly   = (string)($_GET['status'] ?? '') === 'active';   // only ACTIVE accounts (see ihc_is_active_account)
 
         $rows = [];
         $clerks = [];
@@ -820,6 +823,7 @@ try {
                 elseif ($ph !== $phaseFilter) continue;
             }
             if ($perfFilter !== '' && $label !== $perfFilter) continue;
+            if ($activeOnly && !ihc_is_active_account($c)) continue;
             // "Filter unpaid": only accounts that still owe something overdue.
             if ($unpaidOnly && $missed < 1) continue;
             if ($qFilter !== '') {
@@ -1081,6 +1085,10 @@ try {
                 // A workbook month has no payment history, so it cannot answer
                 // the performance filter; its phase comes from the account.
                 if ($perfFilter !== '') continue;
+                if ($activeOnly) {
+                    // Workbook months of accounts no longer in the system cannot be classified.
+                    if ($s['contract_id'] === null || $s['contract_id'] === '' || !isset($activeIds[(int)$s['contract_id']])) continue;
+                }
                 if ($qFilter !== '') {
                     $hay = mb_strtolower(trim((string)$s['client_name']) . ' ' . trim((string)($s['legacy_code'] ?? '')) . ' ' . mb_strtolower(trim((string)($s['property'] ?? ''))));
                     if (strpos($hay, mb_strtolower($qFilter)) === false) continue;
@@ -1233,8 +1241,9 @@ try {
             'success' => true,
             'today' => $today,
             'period' => ['type' => $period, 'from' => $from, 'to' => $to],
+            'activeAccounts' => count(array_filter($contractRows, fn($c) => isset($activeIds[(int)$c['id']]) && ($officerFilter === '' || trim((string)($c['officer_id'] ?? '')) === $officerFilter))),
             'filters' => ['phase' => $phaseFilter, 'perf' => $perfFilter, 'q' => $qFilter,
-                          'unpaidOnly' => $unpaidOnly, 'includeOverdue' => $includeOverdue],
+                          'activeOnly' => $activeOnly, 'unpaidOnly' => $unpaidOnly, 'includeOverdue' => $includeOverdue],
             'phases' => $phases,
             'totals' => $totals,
             'clerks' => $clerkList,
