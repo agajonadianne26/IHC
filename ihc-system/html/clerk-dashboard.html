@@ -2621,7 +2621,18 @@ html[data-theme="dark"] .page-tabs .page-tab:not(.active):hover {
 
 /* ===== FIX: Outstanding Balance text was too dark on dark mode ===== */
 html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important; }
-
+/* ===== FIX: Reports scroll sa mobile ===== */
+@media (max-width: 768px) {
+  .view[data-view="reports"] .table-section {
+    padding: 14px 12px !important;
+    min-width: 0;
+  }
+  #clerkReports {
+    max-width: 100%;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+}
   </style>
   <link rel="stylesheet" href="../css/soa.css?v=5">
 </head>

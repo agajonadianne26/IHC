@@ -15,6 +15,31 @@
   .crep-tabs button { border:0; background:none; padding:10px 14px; font:inherit; font-size:13px; font-weight:600; color:#64748b; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; }
   .crep-tabs button.on { color:#0f172a; border-bottom-color:#10b981; }
   .crep-pane[hidden] { display:none; }
+  /* ===== FIX: Clerk Reports mobile layout ===== */
+.crep-pane {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.crep-grid2 > * {
+  min-width: 0;
+}
+
+.crep-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.crep-pane .dues-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
   .crep-grid2 { display:grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap:14px; }
   @media (max-width: 1100px) { .crep-grid2 { grid-template-columns: 1fr; } }
   .crep-card { border:1px solid #e2e8f0; border-radius:10px; background:#fff; padding:14px; }

@@ -75,7 +75,26 @@
   .dues-table tbody tr:hover td { background:#f8fafc; }
   .dues-table td.num, .dues-table th.num { text-align:right; white-space:nowrap; }
   .dues-table tfoot td { font-weight:700; background:#f8fafc; border-top:1px solid #e2e8f0; }
-  .dues-scroll { overflow-x:auto; border:1px solid #e2e8f0; border-radius:12px; background:#fff; }
+  /* ===== FIX: Reports horizontal scroll on mobile ===== */
+.dues-scroll {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto !important;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.dues-table {
+  width: 100%;
+  min-width: 960px;
+  border-collapse: collapse;
+}
   .dues-sub { display:block; font-size:10.5px; color:#94a3b8; margin-top:2px; }
   .dues-pill { display:inline-block; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
   .dues-pill.overdue, .dues-pill.Poor { background:#fff1f2; color:#9f1239; }
@@ -809,7 +828,8 @@ const state = {
           '</div>' +
         '</div>' +
         '<div class="dues-bar">' +
-          '<input type="month" data-el="month" aria-label="Filter by month" title="Select a whole month">' +
+          '<input type="month" data-el="month" aria-label="Filter by month" title="Select a whole month"' +
+(o.officerId ? ' style="display:none!important"' : '') + '>' +
           '<input type="date" data-el="date" aria-label="Filter by date" title="Select exact date">' +
   (o.showClerks ? '<select data-el="officer" aria-label="Clerk"><option value="">All clerks</option></select>' : '') +
           '<select data-el="phase" aria-label="Property phase"><option value="">All phases</option></select>' +
