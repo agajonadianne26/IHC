@@ -1603,6 +1603,24 @@
     .btn-theme:hover { background: rgba(59,130,246,0.12); color: #bfdbfe; border-color: rgba(59,130,246,0.35); }
 
     /* ===== DARK MODE ===== */
+    /* Payment Schedules: type-to-search contract picker */
+    .sched-search { position: relative; margin-bottom: 18px; max-width: 380px; }
+    .sched-search label { font-size: 11px; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 6px; }
+    .sched-search-field { position: relative; }
+    .sched-search-field > i, .sched-search-field > svg.sched-ico { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--text-muted); pointer-events: none; }
+    #scheduleSearch { width: 100%; height: 42px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 34px 0 36px; font-size: 13px; font-family: inherit; background: #fff; color: var(--text-primary); outline: none; }
+    #scheduleSearch:focus { border-color: var(--accent-blue); box-shadow: 0 0 0 3px rgba(59,130,246,0.15); }
+    .sched-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 18px; line-height: 1; cursor: pointer; display: none; }
+    .sched-clear:hover { color: var(--text-primary); background: var(--border-light); }
+    .sched-suggest { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); max-height: 300px; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); padding: 4px; display: none; }
+    .sched-suggest.open { display: block; }
+    .sched-opt { display: flex; gap: 8px; align-items: baseline; padding: 8px 10px; border-radius: 4px; font-size: 13px; color: var(--text-primary); cursor: pointer; }
+    .sched-opt .sched-opt-id { font-weight: 700; white-space: nowrap; }
+    .sched-opt .sched-opt-name { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sched-opt.active, .sched-opt:hover { background: var(--border-light); }
+    .sched-opt mark { background: rgba(245,158,11,0.3); color: inherit; border-radius: 2px; padding: 0; }
+    .sched-empty, .sched-more { padding: 10px; font-size: 12px; color: var(--text-muted); }
+
     html[data-theme="dark"] {
       color-scheme: dark;
       --sidebar-bg: #070d1a;
@@ -2312,13 +2330,19 @@
           <div class="subhead">
             <div>
               <h2>Payment Schedules</h2>
-              <p>Select a contract to view its installment / amortization schedule.</p>
+              <p>Search for a contract by ID or client name to view its installment / amortization schedule.</p>
             </div>
           </div>
-          <div style="margin-bottom:18px; max-width:380px;">
-            <label style="font-size:11px; font-weight:700; color:var(--text-secondary); display:block; margin-bottom:6px;">Select Contract</label>
-            <select id="scheduleSelect" style="width:100%; height:42px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 12px; font-size:13px; font-family:inherit; background:#fff; color:var(--text-primary); outline:none;">
-            </select>
+          <div class="sched-search" id="scheduleSearchWrap">
+            <label for="scheduleSearch">Search Contract</label>
+            <div class="sched-search-field">
+              <i data-lucide="search" class="sched-ico"></i>
+              <input type="text" id="scheduleSearch" autocomplete="off" spellcheck="false"
+                     placeholder="Type contract ID or client name..."
+                     role="combobox" aria-expanded="false" aria-controls="scheduleSuggest" aria-autocomplete="list">
+              <button type="button" class="sched-clear" id="scheduleClear" aria-label="Clear search">&times;</button>
+            </div>
+            <div class="sched-suggest" id="scheduleSuggest" role="listbox"></div>
           </div>
           <div class="table-scroll">
             <table class="data-table">
@@ -3955,19 +3979,105 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     /* ==========================================
        PAYMENT SCHEDULES VIEW
     ========================================== */
+    let scheduleSelectedId = '';
+    let scheduleActiveIdx = -1;
+    let scheduleShown = [];
+    const SCHED_MAX_SUGGESTIONS = 10;
+
+    function schedEsc(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+    function schedLabel(c) { return c.id + ' \u2014 ' + c.client; }
+    function schedHighlight(text, q) {
+      const t = String(text == null ? '' : text);
+      if (!q) return schedEsc(t);
+      const i = t.toLowerCase().indexOf(q);
+      if (i < 0) return schedEsc(t);
+      return schedEsc(t.slice(0, i)) + '<mark>' + schedEsc(t.slice(i, i + q.length)) + '</mark>' + schedEsc(t.slice(i + q.length));
+    }
+
+    function schedOpenList(open) {
+      const list = document.getElementById('scheduleSuggest');
+      const input = document.getElementById('scheduleSearch');
+      list.classList.toggle('open', open);
+      input.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    function schedRenderSuggestions() {
+      const input = document.getElementById('scheduleSearch');
+      const list = document.getElementById('scheduleSuggest');
+      const q = input.value.trim().toLowerCase();
+      if (!q) { scheduleShown = []; scheduleActiveIdx = -1; schedOpenList(false); return; }
+
+      const matches = contracts.filter(c =>
+        String(c.id).toLowerCase().includes(q) || String(c.client || '').toLowerCase().includes(q));
+      scheduleShown = matches.slice(0, SCHED_MAX_SUGGESTIONS);
+      scheduleActiveIdx = scheduleShown.length ? 0 : -1;
+
+      if (!matches.length) {
+        list.innerHTML = '<div class="sched-empty">No contracts match \u201c' + schedEsc(input.value.trim()) + '\u201d.</div>';
+      } else {
+        list.innerHTML = scheduleShown.map((c, i) =>
+          `<div class="sched-opt${i === scheduleActiveIdx ? ' active' : ''}" role="option" data-id="${schedEsc(c.id)}" data-idx="${i}">
+             <span class="sched-opt-id">${schedHighlight(c.id, q)}</span>
+             <span class="sched-opt-name">${schedHighlight(c.client, q)}</span>
+           </div>`).join('') +
+          (matches.length > scheduleShown.length
+            ? `<div class="sched-more">+${matches.length - scheduleShown.length} more \u2014 keep typing to narrow down</div>` : '');
+      }
+      schedOpenList(true);
+    }
+
+    function schedSetActive(idx) {
+      const list = document.getElementById('scheduleSuggest');
+      const opts = list.querySelectorAll('.sched-opt');
+      if (!opts.length) return;
+      scheduleActiveIdx = (idx + opts.length) % opts.length;
+      opts.forEach((el, i) => el.classList.toggle('active', i === scheduleActiveIdx));
+      opts[scheduleActiveIdx].scrollIntoView({ block: 'nearest' });
+    }
+
+    function schedSyncClear() {
+      const input = document.getElementById('scheduleSearch');
+      document.getElementById('scheduleClear').style.display = input.value ? 'block' : 'none';
+    }
+
+    function schedChoose(contractId) {
+      const c = contracts.find(x => x.id === contractId);
+      if (!c) return;
+      scheduleSelectedId = c.id;
+      document.getElementById('scheduleSearch').value = schedLabel(c);
+      schedSyncClear();
+      schedOpenList(false);
+      renderSchedule(c.id);
+    }
+
+    function schedReset() {
+      scheduleSelectedId = '';
+      document.getElementById('scheduleSearch').value = '';
+      schedSyncClear();
+      schedOpenList(false);
+      renderSchedule('');
+    }
+
+    // Called whenever the Payment Schedules view opens or live data reloads.
     function renderScheduleSelect() {
-      const sel = document.getElementById('scheduleSelect');
-      const prev = sel.value;
-      sel.innerHTML = '<option value="">Select a contract...</option>' + contracts.map(c =>
-        `<option value="${c.id}" ${c.id === prev ? 'selected' : ''}>${c.id} \u2014 ${c.client}</option>`
-      ).join('');
-      renderSchedule(sel.value);
+      const input = document.getElementById('scheduleSearch');
+      const stillThere = scheduleSelectedId && contracts.some(c => c.id === scheduleSelectedId);
+      if (stillThere) {
+        input.value = schedLabel(contracts.find(c => c.id === scheduleSelectedId));
+      } else if (scheduleSelectedId) {
+        scheduleSelectedId = '';
+        input.value = '';
+      }
+      schedSyncClear();
+      renderSchedule(scheduleSelectedId);
     }
 
     async function renderSchedule(contractId) {
       const body = document.getElementById('scheduleBody');
       if (!contractId) {
-        body.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:var(--text-muted);">Select a contract to view its schedule.</td></tr>';
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:var(--text-muted);">Search for a contract above to view its schedule.</td></tr>';
         return;
       }
       body.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:var(--text-muted);">Loading schedule&hellip;</td></tr>';
@@ -4002,9 +4112,63 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       }
     }
 
-    document.getElementById('scheduleSelect').addEventListener('change', (e) => {
-      renderSchedule(e.target.value);
-    });
+    (function initScheduleSearch() {
+      const input = document.getElementById('scheduleSearch');
+      const list = document.getElementById('scheduleSuggest');
+      const wrap = document.getElementById('scheduleSearchWrap');
+
+      input.addEventListener('input', () => {
+        // Typing again after a selection means the admin is searching for another contract.
+        if (scheduleSelectedId) {
+          scheduleSelectedId = '';
+          renderSchedule('');
+        }
+        schedSyncClear();
+        schedRenderSuggestions();
+      });
+
+      input.addEventListener('focus', () => {
+        if (input.value.trim() && !scheduleSelectedId) schedRenderSuggestions();
+        else if (scheduleSelectedId) input.select();
+      });
+
+      input.addEventListener('keydown', (e) => {
+        const isOpen = list.classList.contains('open');
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (!isOpen) schedRenderSuggestions(); else schedSetActive(scheduleActiveIdx + 1);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (isOpen) schedSetActive(scheduleActiveIdx - 1);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const q = input.value.trim().toLowerCase();
+          // Exact ID match (e.g. "IHC-424" or just "424") wins over the highlighted row.
+          const exact = contracts.find(c => String(c.id).toLowerCase() === q || String(c.id).toLowerCase() === 'ihc-' + q);
+          if (exact) schedChoose(exact.id);
+          else if (isOpen && scheduleShown[scheduleActiveIdx]) schedChoose(scheduleShown[scheduleActiveIdx].id);
+        } else if (e.key === 'Escape') {
+          schedOpenList(false);
+        }
+      });
+
+      // mousedown (not click) so it fires before the input loses focus
+      list.addEventListener('mousedown', (e) => {
+        const opt = e.target.closest('.sched-opt');
+        if (!opt) return;
+        e.preventDefault();
+        schedChoose(opt.getAttribute('data-id'));
+      });
+
+      document.getElementById('scheduleClear').addEventListener('click', () => {
+        schedReset();
+        input.focus();
+      });
+
+      document.addEventListener('mousedown', (e) => {
+        if (!wrap.contains(e.target)) schedOpenList(false);
+      });
+    })();
 
     /* ==========================================
        NOTIFICATIONS LOG VIEW
@@ -5156,16 +5320,9 @@ function applyCashFlow(cf) {
       let selectedClerk = clerkFilter?.value || '';
       if(clerkFilter){
         const options = ['<option value="">All clerks</option>', '<option value="__unassigned__">Unassigned</option>'];
-        // Only list staff who can actually own accounts: real clerks, plus anyone
-        // (e.g. a legacy owner) who currently has clients. Admin / inventory-admin
-        // accounts with no clients used to appear here and always showed 0 rows.
-        const ownersWithClients = new Set(flattenClients().filter(c => c.ownerId).map(c => String(c.ownerId)));
         (teamData.clerks || []).forEach(g=>{
           const firstName = String(g.name || '').trim().split(/\s+/)[0].toLowerCase();
           if(['jeremy', 'rea'].includes(firstName)) return;
-          const isClerk = String(g.role || '').toLowerCase() === 'clerk';
-          if(!isClerk && !ownersWithClients.has(String(g.officerId))) return;
-          if(g.officerId == null || String(g.officerId) === '') return; // empty value would read as "All clerks"
           const label = g.officerCode ? g.name + ' (' + g.officerCode + ')' : g.name;
           options.push('<option value="'+teamEsc(g.officerId)+'">'+teamEsc(label)+'</option>');
         });
@@ -5175,7 +5332,7 @@ function applyCashFlow(cf) {
       }
       const all = flattenClients();
       const list = all.filter(c =>
-        (!selectedClerk || (selectedClerk === '__unassigned__' ? !c.ownerId : String(c.ownerId).trim().toLowerCase() === String(selectedClerk).trim().toLowerCase()))
+        (!selectedClerk || (selectedClerk === '__unassigned__' ? !c.ownerId : String(c.ownerId) === selectedClerk))
         && (!selectedStatus || (selectedStatus.indexOf('acct:') === 0
               ? acctKey(c) === selectedStatus.slice(5)
               : c.status === selectedStatus))
