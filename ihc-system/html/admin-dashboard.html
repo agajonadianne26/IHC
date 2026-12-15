@@ -5156,9 +5156,16 @@ function applyCashFlow(cf) {
       let selectedClerk = clerkFilter?.value || '';
       if(clerkFilter){
         const options = ['<option value="">All clerks</option>', '<option value="__unassigned__">Unassigned</option>'];
+        // Only list staff who can actually own accounts: real clerks, plus anyone
+        // (e.g. a legacy owner) who currently has clients. Admin / inventory-admin
+        // accounts with no clients used to appear here and always showed 0 rows.
+        const ownersWithClients = new Set(flattenClients().filter(c => c.ownerId).map(c => String(c.ownerId)));
         (teamData.clerks || []).forEach(g=>{
           const firstName = String(g.name || '').trim().split(/\s+/)[0].toLowerCase();
           if(['jeremy', 'rea'].includes(firstName)) return;
+          const isClerk = String(g.role || '').toLowerCase() === 'clerk';
+          if(!isClerk && !ownersWithClients.has(String(g.officerId))) return;
+          if(g.officerId == null || String(g.officerId) === '') return; // empty value would read as "All clerks"
           const label = g.officerCode ? g.name + ' (' + g.officerCode + ')' : g.name;
           options.push('<option value="'+teamEsc(g.officerId)+'">'+teamEsc(label)+'</option>');
         });
@@ -5168,7 +5175,7 @@ function applyCashFlow(cf) {
       }
       const all = flattenClients();
       const list = all.filter(c =>
-        (!selectedClerk || (selectedClerk === '__unassigned__' ? !c.ownerId : String(c.ownerId) === selectedClerk))
+        (!selectedClerk || (selectedClerk === '__unassigned__' ? !c.ownerId : String(c.ownerId).trim().toLowerCase() === String(selectedClerk).trim().toLowerCase()))
         && (!selectedStatus || (selectedStatus.indexOf('acct:') === 0
               ? acctKey(c) === selectedStatus.slice(5)
               : c.status === selectedStatus))
