@@ -1176,6 +1176,16 @@
       box-shadow: 0 0 0 3px rgba(59,130,246,0.12);
     }
 
+    .staff-password-control {
+      display: flex;
+      gap: 8px;
+    }
+
+    .staff-password-control input {
+      flex: 1;
+      min-width: 0;
+    }
+
     .inv-hint {
       margin-top: 5px;
       font-size: 11px;
@@ -2990,7 +3000,10 @@
           </div>
           <div class="inv-form-group">
             <label for="staffPassword">Password <span id="staffPasswordHint" style="font-weight:400;color:var(--text-secondary);"></span></label>
-            <input type="password" id="staffPassword" autocomplete="new-password">
+            <div class="staff-password-control">
+              <input type="password" id="staffPassword" autocomplete="new-password">
+              <button class="btn-cancel-inv" id="staffPasswordToggle" type="button" aria-controls="staffPassword" aria-pressed="false">View Password</button>
+            </div>
           </div>
         </div>
         <div class="inv-hint" id="staffFormStatus" style="margin-top:12px;"></div>
@@ -4857,7 +4870,14 @@ function applyCashFlow(cf) {
     };
     const staffFormStatus = document.getElementById('staffFormStatus');
     const staffPasswordHint = document.getElementById('staffPasswordHint');
+    const staffPasswordToggle = document.getElementById('staffPasswordToggle');
     const addClerkBtn = document.getElementById('addClerkBtn');
+
+    function setStaffPasswordVisibility(visible) {
+      staffFields.password.type = visible ? 'text' : 'password';
+      staffPasswordToggle.textContent = visible ? 'Hide Password' : 'View Password';
+      staffPasswordToggle.setAttribute('aria-pressed', String(visible));
+    }
 
     (function applyStaffRoleUI() {
       // Write controls ship hidden; only a real admin session reveals them.
@@ -4878,6 +4898,7 @@ function applyCashFlow(cf) {
       staffFields.email.value = staff ? (staff.email || '') : '';
       staffFields.code.value = staff ? (staff.officerCode || '') : '';
       staffFields.password.value = '';
+      setStaffPasswordVisibility(false);
       staffPasswordHint.textContent = staff
         ? '(leave blank to keep the current password)'
         : '(at least 8 characters)';
@@ -4891,6 +4912,7 @@ function applyCashFlow(cf) {
       staffModal.classList.remove('visible');
       editingStaffId = null;
       Object.values(staffFields).forEach((el) => { if (el) el.value = ''; });
+      setStaffPasswordVisibility(false);
       setStaffStatus('');
     }
 
@@ -4976,6 +4998,9 @@ function applyCashFlow(cf) {
     document.getElementById('staffModalClose')?.addEventListener('click', closeStaffModal);
     document.getElementById('staffCancelBtn')?.addEventListener('click', closeStaffModal);
     document.getElementById('staffSaveBtn')?.addEventListener('click', saveStaffAccount);
+    staffPasswordToggle?.addEventListener('click', () => {
+      setStaffPasswordVisibility(staffFields.password.type === 'password');
+    });
     staffModal?.addEventListener('click', (e) => { if (e.target === staffModal) closeStaffModal(); });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && staffModal?.classList.contains('visible')) closeStaffModal();
