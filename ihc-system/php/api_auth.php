@@ -94,6 +94,11 @@ try {
         // Both roles originate from officers; keep the staff identity available
         // for prepared-by fields such as the database-driven SOA.
         $user['officerId'] = (int)$staff['id'];
+                // Tandaan sa server kung sino ang naka-login
+        session_set_cookie_params(['path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+        session_start();
+        session_regenerate_id(true);
+        $_SESSION['officer_id'] = (int)$staff['id'];
         echo json_encode(['success' => true, 'user' => $user]);
         exit;
     }

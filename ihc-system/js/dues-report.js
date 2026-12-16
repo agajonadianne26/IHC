@@ -1014,8 +1014,8 @@ if (state.q) qs.set('q', state.q);
         const data = await res.json();
         if (seq !== reqSeq) return;
         if (!res.ok || !data.success) throw new Error(data.message || 'Could not load dues.');
-        // Keep the full clerk list for the dropdown while filtered to one clerk.
-        if (o.showClerks && !state.officer) state.allClerks = data.clerks;
+                // Full clerk list from the server, hindi apektado ng filters
+        if (o.showClerks) state.allClerks = data.allClerks;
         state.data = data;
         render();
         $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });

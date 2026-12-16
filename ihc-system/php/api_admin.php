@@ -38,6 +38,33 @@ try {
     echo json_encode(['success' => false, 'message' => 'Database connection failed: ' . $e->getMessage()]);
     exit;
 }
+// ---- Kailangan naka-login na staff ----
+session_start();
+$sessionId = (int)($_SESSION['officer_id'] ?? 0);
+session_write_close();
+
+$st = $pdo->prepare('SELECT id, full_name, role FROM officers WHERE id = ? LIMIT 1');
+$st->execute([$sessionId]);
+$me = $st->fetch();
+if (!$me) {
+    http_response_code(401);
+    echo json_encode(['success' => false, 'message' => 'Please log in again.']);
+    exit;
+}
+$myRole = strtolower(trim((string)$me['role']));
+$act = (string)($_GET['action'] ?? '');
+
+// Admin lang ang puwedeng mag-manage ng accounts at mag-reassign
+if ($myRole !== 'admin' && in_array($act, ['staff_create', 'staff_update', 'staff_delete', 'reassign'], true)) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Admin only.']);
+    exit;
+}
+// Sariling reports lang ang makikita ng clerk
+if (!in_array($myRole, ['admin', 'inventory_admin'], true)) {
+    $_GET['officerId'] = (string)$me['id'];
+}
+
 
 // Holding/reservation rows can pre-date their contract; the summary below LEFT
 // JOINs prospect_clients, so make sure the table is there (self-heal, cheap).
@@ -233,7 +260,7 @@ try {
 
     // ---- Staff accounts: add / update / delete clerks (admin only) ----
     if (in_array($action, ['staff_create', 'staff_update', 'staff_delete'], true)) {
-        $actorId   = trim((string)($jsonInput['actorId'] ?? ''));
+        $actorId   = (string)$me['id'];
         $actorName = trim((string)($jsonInput['actorName'] ?? ''));
 
         $actorStmt = $pdo->prepare('SELECT id, full_name, role FROM officers WHERE id = ? LIMIT 1');
@@ -427,7 +454,7 @@ try {
     if ($action === 'reassign') {
         $contractId = (int)($jsonInput['contractId'] ?? 0);
         $toOfficer = trim((string)($jsonInput['officerId'] ?? ''));
-        $actorId   = trim((string)($jsonInput['actorId'] ?? ''));
+               $actorId   = (string)$me['id'];
         $actorName = trim((string)($jsonInput['actorName'] ?? ''));
 
         if ($contractId <= 0 || $toOfficer === '') {
@@ -1030,7 +1057,7 @@ try {
         $totals['unpaidAccountCount'] = count($viewKeys);
         $totals['accountCount'] = count($allAcctKeys);
         foreach ($clerkList as $i => $cl) {
-    $ck = (string)$cl['officerId'] !== '' ? (string)$cl['officerId'] : '-';
+    $ck = (string)$cl['officerId'] !== '' ? (string)$cl['officerId'] : '—';
     $clerkList[$i]['accountCount'] = count($clerkAcctKeys[$ck] ?? []);
     $clerkList[$i]['stillUnpaidCount'] = count($clerkBalanceKeys[$ck] ?? []);
     $clerkList[$i]['unpaidAccountCount'] = count($clerkViewKeys[$ck] ?? []);
@@ -1068,7 +1095,16 @@ try {
             if ($x['balance'] !== $y['balance']) return $y['balance'] <=> $x['balance'];
             return strcasecmp((string)$x['client'], (string)$y['client']);
         });
+            $assigned = [];
+foreach ($contractRows as $c) $assigned[trim((string)($c['officer_id'] ?? ''))] = true;
 
+$allClerks = [];
+foreach ($pdo->query('SELECT id, full_name, role FROM officers ORDER BY full_name') as $of) {
+    $id = (string)$of['id'];
+    if (strtolower(trim((string)$of['role'])) === 'clerk' || isset($assigned[$id])) {
+        $allClerks[] = ['officerId' => $id, 'name' => (string)$of['full_name']];
+    }
+}
         echo json_encode([
             'success' => true,
             'today' => $today,
@@ -1081,6 +1117,7 @@ try {
             'rows' => $rows,
             'accounts' => $accountList,
             'accountDetails' => $accountDetails,
+            'allClerks' => $allClerks,
         ]);
         exit;
     }
