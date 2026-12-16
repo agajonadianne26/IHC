@@ -110,6 +110,29 @@ function imp_key(string ...$parts): string {
     return strtolower(preg_replace('/[^a-z0-9]/i', '', implode('|', $parts)));
 }
 
+/**
+ * Which existing contract a row's buyer+unit key points at, if any.
+ * $cands = that key's contracts (id, officer, balance). Priority: this clerk's
+ * account with the SAME balance (the very same row on a re-upload) → any of
+ * this clerk's accounts → any account. With $allowDup only the exact same-row
+ * match counts, so the flag imports a deliberate second listing but can never
+ * re-create an account that is already in the system.
+ */
+function imp_pick_existing(array $cands, array $officer, ?float $balance, bool $allowDup): ?int {
+    $exact = null; $sameOfficer = null; $any = null;
+    foreach ($cands as $c) {
+        $any = (int)$c['id'];
+        if ((string)$c['officer'] !== (string)$officer['id']) continue;
+        $sameOfficer = (int)$c['id'];
+        if ($exact === null && $balance !== null && $c['balance'] !== null
+            && abs(round((float)$c['balance'], 2) - round($balance, 2)) < 0.005) {
+            $exact = (int)$c['id'];
+        }
+    }
+    if ($allowDup) return $exact;
+    return $exact ?? $sameOfficer ?? $any;
+}
+
 function imp_financing(string $raw): string {
     $u = strtoupper(trim($raw));
     $u = str_replace('DEFFERED', 'DEFERRED', $u);
@@ -254,11 +277,18 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         $labels[$i] = $seen[$base] > 1 ? $base . ' (' . $seen[$base] . ')' : $base;
     }
 
-    // Existing contracts, for "already imported" detection.
+    // Existing contracts, for "already imported" detection. One buyer+unit key
+    // can hold several contracts (the Excel lists an account twice and
+    // allowDuplicate imports it again), so every candidate is kept with its
+    // officer and balance for imp_pick_existing().
     $existingByCode = []; $existingByKey = [];
-    foreach ($pdo->query('SELECT id, client_name, property_address, legacy_code FROM contracts') as $e) {
+    foreach ($pdo->query('SELECT id, client_name, property_address, legacy_code, officer_id, opening_balance FROM contracts') as $e) {
         if (trim((string)$e['legacy_code']) !== '') $existingByCode[strtoupper(trim((string)$e['legacy_code']))] = (int)$e['id'];
-        $existingByKey[imp_key((string)$e['client_name'], (string)$e['property_address'])] = (int)$e['id'];
+        $existingByKey[imp_key((string)$e['client_name'], (string)$e['property_address'])][] = [
+            'id' => (int)$e['id'],
+            'officer' => (string)$e['officer_id'],
+            'balance' => $e['opening_balance'] !== null ? (float)$e['opening_balance'] : null,
+        ];
     }
 
     // Re-uploads: what an existing imported account holds now, so a row that
@@ -503,7 +533,9 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         // Duplicates: inside the file, then against the database.
         // overrides["<n>"].allowDuplicate: the Excel deliberately lists the same
         // buyer + unit more than once (kept so system totals equal the Excel);
-        // only an identical legacy code still counts as "already imported".
+        // only an identical legacy code, or this clerk's own account with the
+        // same balance (a re-upload of that very row), still counts as
+        // "already imported".
         $allowDup = !empty($ov['allowDuplicate']);
         $dupKey = imp_key($name, $project, $blk, $lot);
         $existingId = null;
@@ -513,7 +545,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             $seenKeys[$dupKey] = $n;
         }
         if ($legacyCode !== '' && isset($existingByCode[$legacyCode])) $existingId = $existingByCode[$legacyCode];
-        elseif (!$allowDup && isset($existingByKey[imp_key($name, $propertyAddress)])) $existingId = $existingByKey[imp_key($name, $propertyAddress)];
+        else $existingId = imp_pick_existing($existingByKey[imp_key($name, $propertyAddress)] ?? [], $officer, $balance, $allowDup);
         // Original row, nothing dropped.
         $raw = [];
         foreach ($cells as $i => $v) {
@@ -1326,6 +1358,22 @@ try {
         // Rows already in the system are not "missing": update them when the
         // file changed something, otherwise just count them.
         if ($r['existingContractId']) {
+            // Except an ERROR row (same account under another clerk, a newer
+            // balance, payments posted since): it is not imported and used to
+            // be dropped silently, so its Excel figures vanished from the
+            // totals with no "not imported — see why" entry to explain the gap.
+            if ($r['level'] === 'error') {
+                $skipped[] = [
+                    'n' => $r['n'],
+                    'legacyCode' => $r['legacyCode'],
+                    'clientName' => $r['clientName'],
+                    'propertyAddress' => $r['propertyAddress'],
+                    'status' => $r['status'],
+                    'balance' => $r['openingBalance'],
+                    'reason' => implode(' ', $r['errors']),
+                ];
+                continue;
+            }
             $alreadyIn++;
             if ($include && $r['level'] !== 'error' && !empty($r['update']) && empty($r['update']['unchanged'])) {
                 $ct = imp_contact($ov, $r);

@@ -299,6 +299,8 @@
     .imp-fix-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
     .imp-fix-est { font-size: 11px; font-weight: 700; color: #065f46; }
     .imp-fix-est.bad { color: #b91c1c; }
+    .imp-dup { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; padding: 7px 8px; border: 1px dashed #fca5a5; border-radius: 8px; background: #fef2f2; font-size: 11px; font-weight: 600; color: #991b1b; line-height: 1.4; cursor: pointer; min-width: 300px; }
+    .imp-dup input { margin-top: 2px; flex: 0 0 auto; }
     .imp-notes { min-width: 320px; }
     .imp-help { margin-top: 12px; }
     .imp-link { border: 0; background: none; padding: 0; font: inherit; font-size: 10.5px; color: #b91c1c; font-weight: 700; text-decoration: underline; cursor: pointer; }
@@ -2460,6 +2462,7 @@
   html[data-theme="dark"] .imp-recon-grid div { background: var(--bg-card); border-color: var(--border); }
   html[data-theme="dark"] .imp-chip { background: #1f2d52; }
   html[data-theme="dark"] .imp-fix { background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.45); }
+  html[data-theme="dark"] .imp-dup { background: rgba(244,63,94,0.12); border-color: rgba(244,63,94,0.45); }
   html[data-theme="dark"] .imp-review tr.imp-dirty td { background: rgba(245,158,11,0.12); }
   html[data-theme="dark"] .imp-table input.invalid { background: rgba(244,63,94,0.15) !important; border-color: #f43f5e !important; }
 
@@ -3870,7 +3873,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
   <script src="../js/portal-store.js"></script>
   <script src="../js/soa.js?v=1"></script>
   <script src="../js/property-address.js?v=1"></script>
-  <script src="../js/dues-report.js?v=30"></script>
+  <script src="../js/dues-report.js?v=31"></script>
   <script src="../js/clerk-reports.js?v=15"></script>
   <script src="../js/account-status.js?v=2"></script>
   <!-- SheetJS: reads the collection workbook in the browser for Import Accounts -->
@@ -7088,13 +7091,20 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       // Reconciliation: the clerk compares these with the Excel's own totals.
       const dueTotal = selected.reduce((s, r) => s + (r.monthly || 0) + (r.arrears || 0), 0);
       const collected = selected.reduce((s, r) => s + (r.payment ? r.payment.amount : 0), 0);
+      // Rows the system will NOT hold (red "can't import" errors the clerk has
+      // not allowed yet): their Excel figures are exactly what is missing from
+      // the totals above — shown so any gap against the workbook is visible.
+      const blocked = d.rows.filter(r => r.level === 'error' && (r.clientName || '').trim() !== '');
+      const blockedDue = blocked.reduce((s, r) => s + (r.monthly || 0) + (r.arrears || 0), 0);
       const month = (d.cutoff && d.cutoff.label) || 'cutoff month';
       document.getElementById('impReconGrid').innerHTML = [
         ['Accounts', String(selected.length)],
         ['AR balance as of ' + month, formatPHP(bal)],
         ['Total due ' + month + ' (incl. arrears)', formatPHP(dueTotal)],
         ['Collected ' + month + ' (' + pays + ' payment' + (pays === 1 ? '' : 's') + ')', formatPHP(collected)]
-      ].map(([k, v]) => '<div><small>' + escapeHtml(k) + '</small><strong>' + escapeHtml(v) + '</strong></div>').join('');
+      ].concat(blocked.length
+        ? [['Not imported — ' + blocked.length + ' row' + (blocked.length === 1 ? '' : 's') + ' (see red notes)', formatPHP(blockedDue)]]
+        : []).map(([k, v]) => '<div><small>' + escapeHtml(k) + '</small><strong>' + escapeHtml(v) + '</strong></div>').join('');
 
       const reconciled = document.getElementById('impReconciled').checked;
       const btn = document.getElementById('impCommitBtn');
@@ -7152,6 +7162,17 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
             + '<div class="imp-fix-foot"><span class="imp-fix-est"></span><button type="button" class="imp-btn-sm ok" data-act="recheck">Recheck</button></div>'
             + '</div>'
           : '';
+        // Blocked only by the duplicate guard: the Excel lists this account
+        // twice (or it already exists under another clerk / another unit) and
+        // the workbook has no Lot to tell them apart. Allowing it imports the
+        // row as its own account so the system totals equal the Excel.
+        const dupBlocked = r.level === 'error'
+          && r.errors.some(t => /duplicate|already in the system/i.test(t));
+        const dupBox = dupBlocked
+          ? '<label class="imp-dup" title="The Excel lists this account separately (a second unit or collection for the same buyer). Tick to import it anyway so the totals match your Excel, then the row is re-checked.">'
+            + '<input type="checkbox" class="imp-dupinc"' + (st.allowDuplicate ? ' checked' : '') + '>'
+            + '<span>Import anyway — the Excel lists this account separately (keeps the totals equal to the workbook)</span></label>'
+          : '';
         const pay = r.payment
           ? escapeHtml(formatPHP(r.payment.amount)) + '<span class="imp-sub">' + escapeHtml(r.payment.date) + ' &bull; ' + escapeHtml(r.payment.orNumber) + '</span>'
           : '<span style="color:var(--text-muted);">&mdash;</span>';
@@ -7171,7 +7192,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
           + '<td style="white-space:nowrap;">' + pay + '</td>'
           + '<td><input type="email" class="imp-email" placeholder="optional" value="' + escapeHtml(st.email) + '"' + dis + '></td>'
           + '<td><input type="tel" class="imp-phone" placeholder="09XXXXXXXXX" value="' + escapeHtml(st.phone) + '"' + dis + '></td>'
-          + '<td class="imp-notes">' + notes + fixBox + '</td>'
+          + '<td class="imp-notes">' + dupBox + notes + fixBox + '</td>'
           + '</tr>';
       }).join('');
       body.querySelectorAll('.imp-fix').forEach(impFixEstimate);
@@ -7714,6 +7735,13 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
           tr.classList.toggle('imp-off', !st.include);
           impResetReconciled();
           impRenderSummary();
+        }
+        // "Import anyway" on a duplicate / already-in-system row: send it as
+        // overrides.allowDuplicate and re-validate so the row becomes importable.
+        if (e.target.classList.contains('imp-dupinc')) {
+          st.allowDuplicate = e.target.checked;
+          impResetReconciled();
+          impRecheck();
         }
       });
       body.addEventListener('input', (e) => {
