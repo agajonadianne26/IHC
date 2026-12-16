@@ -541,12 +541,14 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         $allowDup = !empty($ov['allowDuplicate']);
         $dupKey = imp_key($name, $project, $blk, $lot);
         $existingId = null;
+        $dupInFile = false; $otherClerk = false; $byLegacyCode = false;
         if (isset($seenKeys[$dupKey]) && !$allowDup) {
+            $dupInFile = true;
             $errors[] = 'Duplicate of row ' . $seenKeys[$dupKey] . ' (same buyer and unit).';
         } elseif (!isset($seenKeys[$dupKey])) {
             $seenKeys[$dupKey] = $n;
         }
-        if ($legacyCode !== '' && isset($existingByCode[$legacyCode])) $existingId = $existingByCode[$legacyCode];
+        if ($legacyCode !== '' && isset($existingByCode[$legacyCode])) { $existingId = $existingByCode[$legacyCode]; $byLegacyCode = true; }
         else $existingId = imp_pick_existing($existingByKey[imp_key($name, $propertyAddress)] ?? [], $officer, $balance, $allowDup);
         // Original row, nothing dropped.
         $raw = [];
@@ -564,6 +566,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             if (!$ex) {
                 $errors[] = 'Already in the system as CON-' . $existingId . ' (entered by hand, not imported) — update it from the Clients page.';
             } elseif ((string)$ex['officer_id'] !== (string)$officer['id']) {
+                $otherClerk = true;
                 $errors[] = 'Already in the system as CON-' . $existingId . ' under another clerk.';
             } elseif ($exAsOf === '-01' || $exAsOf > $cutFirstDay) {
                 $errors[] = 'CON-' . $existingId . ' already has a newer balance (as of ' . ($exAsOf !== '-01' ? date('F Y', strtotime($exAsOf)) : '?') . ') than this file.';
@@ -611,6 +614,22 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
                     ? 'Already in the system as CON-' . $existingId . ' — will be UPDATED from this file: ' . implode(' ', $changes)
                     : 'Already in the system as CON-' . $existingId . ' — no changes in this file.';
             }
+        }
+
+        // No monthly amount in the Excel means a floating account ("Needs
+        // monthly"), not a skipped row — even when the same buyer also
+        // appears again in this file or under another clerk (consolidated
+        // workbooks list such an account in more than one officer's
+        // section; the Nov 2026 CASIA rows are the deliberate
+        // double-listing). Hard blockers stay skipped: no buyer name, a
+        // collection larger than the balance, a legacy-code match, or an
+        // existing account that cannot be updated (hand-entered, newer
+        // balance, payments posted since) keep their errors above. A
+        // missing AR balance is also untouched here (see below).
+        if ($missingMonthly && !$missingBalance && $name !== '' && !$byLegacyCode) {
+            $errBefore = count($errors);
+            $errors = array_values(array_filter($errors, fn($e) => !($dupInFile && str_starts_with($e, 'Duplicate of row ')) && !($otherClerk && str_contains($e, ' under another clerk.'))));
+            if ($otherClerk && count($errors) !== $errBefore) $existingId = null; // import this officer's floating copy as new
         }
 
         // Blocked only by amounts the clerk can fix in the preview / batch
@@ -1461,7 +1480,7 @@ try {
         // Existing accounts first (no batch needed when only updating).
         $updated = []; $updatePayments = 0;
         foreach ($toUpdate as $r) {
-            $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, $fileLabel);
+            $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, $fileName);
             $updated[] = $res;
             if ($res['paymentAdded']) $updatePayments++;
         }
