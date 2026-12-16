@@ -526,6 +526,8 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             // that month so monthly collection totals equal the workbook.
             $cutFirst = imp_ymd($cutY, $cutM, 1);
             if ($payDate < $cutFirst) { $issues[] = 'Payment dated ' . $payDate . ' is listed as a ' . date('F', strtotime($cutFirst)) . ' collection; recorded on ' . $cutFirst . '.'; $payDate = $cutFirst; }
+            $cutLast = date('Y-m-t', strtotime($cutFirst));
+            if ($payDate > $cutLast) { $issues[] = 'Payment dated ' . $payDate . ' is listed as a ' . date('F', strtotime($cutFirst)) . ' collection; recorded on ' . $cutLast . '.'; $payDate = $cutLast; }
             $inv = imp_str($cell($cells, $c['invoice']));
             $orNumber = (preg_match('/\d/', $inv) && !preg_match('/for\s*or/i', $inv)) ? mb_substr($inv, 0, 100) : 'FOR OR';
             $payment = ['amount' => round($collected, 2), 'date' => $payDate, 'orNumber' => $orNumber];
