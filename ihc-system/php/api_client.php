@@ -24,7 +24,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, OPTIONS');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
@@ -63,16 +63,53 @@ function fetchContract(PDO $pdo, int $id): ?array {
     return is_array($row) ? $row : null;
 }
 
-try {
-    soa_ensure_schema($pdo);
-} catch (Throwable $e) {
-    echo json_encode(['success' => false, 'message' => 'Client ledger schema is not ready.']);
-    exit;
+$requestData = [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $decoded = json_decode(file_get_contents('php://input') ?: '', true);
+    if (is_array($decoded)) $requestData = $decoded;
+}
+$action = isset($_GET['action']) ? (string)$_GET['action'] : (string)($requestData['action'] ?? 'ledger');
+
+if ($action !== 'change_password') {
+    try {
+        soa_ensure_schema($pdo);
+    } catch (Throwable $e) {
+        echo json_encode(['success' => false, 'message' => 'Client ledger schema is not ready.']);
+        exit;
+    }
 }
 
-$action = isset($_GET['action']) ? (string)$_GET['action'] : 'ledger';
-
+$errorStatus = 400;
 try {
+    if ($action === 'change_password') {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $errorStatus = 405;
+            throw new RuntimeException('Password changes must use POST.');
+        }
+        $email = strtolower(trim((string)($requestData['email'] ?? '')));
+        $currentPassword = (string)($requestData['currentPassword'] ?? '');
+        $newPassword = (string)($requestData['newPassword'] ?? '');
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('A valid account email is required.');
+        if ($currentPassword === '') throw new RuntimeException('Enter your current password.');
+        if (strlen($newPassword) < 8) throw new RuntimeException('New password must be at least 8 characters.');
+        if (!preg_match('/[A-Z]/', $newPassword)) throw new RuntimeException('New password must include at least one uppercase letter.');
+        if (!preg_match('/[a-z]/', $newPassword)) throw new RuntimeException('New password must include at least one lowercase letter.');
+        if (preg_match_all('/\d/', $newPassword) < 2) throw new RuntimeException('New password must include at least 2 digits.');
+        if ($newPassword === $currentPassword) throw new RuntimeException('Choose a new password different from your current password.');
+
+        $accountStmt = $pdo->prepare('SELECT id, password_hash FROM client_accounts WHERE LOWER(email) = ? LIMIT 1');
+        $accountStmt->execute([$email]);
+        $account = $accountStmt->fetch();
+        if (!$account || !password_verify($currentPassword, (string)$account['password_hash'])) {
+            $errorStatus = 401;
+            throw new RuntimeException('Current password is incorrect.');
+        }
+        $updateStmt = $pdo->prepare('UPDATE client_accounts SET password_hash = ? WHERE id = ?');
+        $updateStmt->execute([password_hash($newPassword, PASSWORD_DEFAULT), (int)$account['id']]);
+        echo json_encode(['success' => true, 'message' => 'Password changed.']);
+        exit;
+    }
+
     if ($action === 'lookup') {
         $email = trim((string)($_GET['email'] ?? ''));
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -332,6 +369,6 @@ try {
 
     throw new RuntimeException('Unknown action.');
 } catch (Throwable $e) {
-    http_response_code(400);
+    http_response_code($errorStatus);
     echo json_encode(['success' => false, 'message' => $e->getMessage()]);
 }

@@ -290,6 +290,58 @@
       font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all var(--transition);
     }
     .btn-primary:hover { background: #2563eb; }
+    .settings-password-card { padding: 18px 24px; margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .settings-password-card h3 { font-size: 13px; margin-bottom: 5px; }
+    .settings-password-card p { font-size: 11px; color: var(--text-secondary); }
+    .settings-password-copy { min-width: 0; }
+    .settings-password-actions { display: flex; justify-content: flex-end; flex-shrink: 0; }
+    .settings-password-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .settings-password-field { min-width: 0; }
+    .settings-password-field label { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 700; }
+    .settings-password-control { position: relative; }
+    .settings-password-control input {
+      display: block; width: 100%; min-width: 0; height: 38px; padding: 0 44px 0 10px;
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--bg-input); color: var(--text-primary); font: inherit; font-size: 12px;
+    }
+    .settings-password-toggle {
+      position: absolute; right: 2px; top: 2px; bottom: 2px; width: 38px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 0; border-radius: var(--radius-sm); background: transparent;
+      color: var(--text-secondary); cursor: pointer;
+    }
+    .settings-password-toggle:hover { color: var(--text-primary); }
+    .password-modal-overlay {
+      position: fixed; inset: 0; z-index: 2500; display: grid; place-items: center;
+      padding: 20px; background: rgba(15,23,42,0.62);
+      opacity: 0; visibility: hidden; transition: opacity var(--transition), visibility var(--transition);
+    }
+    .password-modal-overlay.visible { opacity: 1; visibility: visible; }
+    .password-modal {
+      width: min(460px, 100%); max-height: min(90vh, 720px); overflow-y: auto;
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg); padding: 22px;
+      transform: translateY(8px); transition: transform var(--transition);
+    }
+    .password-modal-overlay.visible .password-modal { transform: translateY(0); }
+    .password-modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 8px; }
+    .password-modal-header h3 { font-size: 15px; }
+    .password-modal-header p { margin-top: 4px; font-size: 11px; color: var(--text-secondary); }
+    .password-modal-close {
+      display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px;
+      width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--bg-card); color: var(--text-secondary); cursor: pointer;
+    }
+    .password-modal-close:hover { color: var(--text-primary); background: var(--bg-main); }
+    .password-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    .settings-password-checklist { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 3px; }
+    .settings-password-checklist li { font-size: 11px; color: var(--text-muted); }
+    .settings-password-checklist li::before { content: '\25CB'; display: inline-block; width: 17px; }
+    .settings-password-checklist li.ok { color: #059669; font-weight: 600; }
+    .settings-password-checklist li.ok::before { content: '\2713'; }
+    .settings-password-status { min-height: 18px; margin-top: 10px; font-size: 11px; }
+    .settings-password-status.error { color: #dc2626; }
+    .settings-password-status.success { color: #059669; }
     .btn-ghost {
       height: 34px; padding: 0 16px; border: 1px solid var(--border); border-radius: var(--radius-sm);
       background: #fff; color: var(--text-secondary); font-size: 12px; font-weight: 600;
@@ -369,6 +421,7 @@
       .table-tools { width: 100%; }
       .table-tools .btn-ghost { flex: 1 1 auto; justify-content: center; }
       tbody td { padding: 10px 12px; }
+      .settings-password-card { padding: 16px; gap: 12px; }
     }
 
     /* Print (SOA-style ledger) */
@@ -749,6 +802,128 @@
     }
     document.querySelectorAll('.sidebar-link[data-page]').forEach(el => {
       el.addEventListener('click', () => showView(el.dataset.page));
+    });
+    const clientPasswordModal = document.getElementById('clientPasswordModal');
+    const openClientPasswordModal = document.getElementById('openClientPasswordModal');
+    function closeClientPasswordModal() {
+      clientPasswordModal.classList.remove('visible');
+      document.getElementById('clientChangePasswordForm').reset();
+      document.getElementById('clientPasswordStatus').textContent = '';
+      document.getElementById('clientPasswordStatus').className = 'settings-password-status';
+      renderClientPasswordChecklist('');
+      document.querySelectorAll('#clientPasswordModal [data-password-toggle]').forEach((button) => {
+        const input = document.getElementById(button.dataset.passwordToggle);
+        input.type = 'password';
+        button.setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-label', 'Show ' + input.labels[0].textContent.toLowerCase());
+        button.title = 'Show password';
+        button.innerHTML = '<i data-lucide="eye" style="width:16px;height:16px;"></i>';
+      });
+      lucide.createIcons();
+      openClientPasswordModal.focus();
+    }
+    openClientPasswordModal.addEventListener('click', () => {
+      clientPasswordModal.classList.add('visible');
+      lucide.createIcons();
+      document.getElementById('clientCurrentPassword').focus();
+    });
+    document.getElementById('closeClientPasswordModal').addEventListener('click', closeClientPasswordModal);
+    document.getElementById('cancelClientPasswordModal').addEventListener('click', closeClientPasswordModal);
+    clientPasswordModal.addEventListener('click', (event) => {
+      if (event.target === clientPasswordModal) closeClientPasswordModal();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && clientPasswordModal.classList.contains('visible')) closeClientPasswordModal();
+    });
+    document.querySelectorAll('[data-password-toggle]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const input = document.getElementById(button.dataset.passwordToggle);
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        button.setAttribute('aria-pressed', String(show));
+        button.setAttribute('aria-label', (show ? 'Hide ' : 'Show ') + input.labels[0].textContent.toLowerCase());
+        button.title = show ? 'Hide password' : 'Show password';
+        button.innerHTML = '<i data-lucide="' + (show ? 'eye-off' : 'eye') + '" style="width:16px;height:16px;"></i>';
+        lucide.createIcons();
+      });
+    });
+
+    const clientPasswordRules = [
+      { rule: 'length', test: value => value.length >= 8 },
+      { rule: 'upper', test: value => /[A-Z]/.test(value) },
+      { rule: 'lower', test: value => /[a-z]/.test(value) },
+      { rule: 'digits', test: value => (value.match(/\d/g) || []).length >= 2 }
+    ];
+    const newClientPassword = document.getElementById('clientNewPassword');
+    const clientPasswordChecklist = document.getElementById('clientPasswordChecklist');
+    function renderClientPasswordChecklist(value) {
+      clientPasswordRules.forEach((rule) => {
+        const item = clientPasswordChecklist.querySelector('[data-rule="' + rule.rule + '"]');
+        item.classList.toggle('ok', rule.test(value));
+      });
+    }
+    newClientPassword.addEventListener('input', () => renderClientPasswordChecklist(newClientPassword.value));
+    document.getElementById('clientChangePasswordForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const currentPassword = document.getElementById('clientCurrentPassword').value;
+      const newPassword = newClientPassword.value;
+      const confirmation = document.getElementById('clientConfirmPassword').value;
+      const status = document.getElementById('clientPasswordStatus');
+      const submit = document.getElementById('clientChangePasswordBtn');
+      const invalidRule = clientPasswordRules.find(rule => !rule.test(newPassword));
+      if (invalidRule) {
+        status.className = 'settings-password-status error';
+        status.textContent = 'New password must be at least 8 characters and contain uppercase, lowercase, and 2 digits.';
+        return;
+      }
+      if (newPassword !== confirmation) {
+        status.className = 'settings-password-status error';
+        status.textContent = 'New password and confirmation do not match.';
+        return;
+      }
+      if (currentPassword === newPassword) {
+        status.className = 'settings-password-status error';
+        status.textContent = 'Choose a new password different from your current password.';
+        return;
+      }
+
+      submit.disabled = true;
+      submit.textContent = 'Changing\u2026';
+      status.className = 'settings-password-status';
+      status.textContent = '';
+      try {
+        const response = await fetch(LIVE_API, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({
+            action: 'change_password',
+            email: session.email || '',
+            currentPassword: currentPassword,
+            newPassword: newPassword
+          })
+        });
+        const data = await response.json().catch(() => ({ success: false, message: 'The server returned an invalid response.' }));
+        if (!response.ok || !data.success) throw new Error(data.message || 'Password could not be changed.');
+        document.getElementById('clientChangePasswordForm').reset();
+        renderClientPasswordChecklist('');
+        document.querySelectorAll('[data-password-toggle]').forEach((button) => {
+          const input = document.getElementById(button.dataset.passwordToggle);
+          input.type = 'password';
+          button.setAttribute('aria-pressed', 'false');
+          button.setAttribute('aria-label', 'Show ' + input.labels[0].textContent.toLowerCase());
+          button.title = 'Show password';
+          button.innerHTML = '<i data-lucide="eye" style="width:16px;height:16px;"></i>';
+        });
+        lucide.createIcons();
+        status.className = 'settings-password-status success';
+        status.textContent = 'Your portal password has been changed.';
+      } catch (error) {
+        status.className = 'settings-password-status error';
+        status.textContent = error.message || 'Password could not be changed.';
+      } finally {
+        submit.disabled = false;
+        submit.textContent = 'Save Password';
+      }
     });
     document.getElementById('hamburgerBtn').addEventListener('click', () => {
       document.getElementById('sidebar').classList.toggle('open');
@@ -1367,6 +1542,15 @@
               <p>Personalize how the dashboard looks on this device</p>
             </div>
           </div>
+          <div class="table-section settings-password-card">
+            <div class="settings-password-copy">
+              <h3>Portal Password</h3>
+              <p>Update your client portal password. Your existing password cannot be displayed.</p>
+            </div>
+            <div class="settings-password-actions">
+              <button class="btn-primary" id="openClientPasswordModal" type="button">Change Password</button>
+            </div>
+          </div>
           <div class="table-section" style="margin-bottom:24px;">
             <div style="padding:18px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
               <div>
@@ -1382,6 +1566,54 @@
         </section>
 
       </div>
+    </div>
+  </div>
+
+  <div class="password-modal-overlay" id="clientPasswordModal" role="presentation">
+    <div class="password-modal" role="dialog" aria-modal="true" aria-labelledby="clientPasswordModalTitle">
+      <div class="password-modal-header">
+        <div>
+          <h3 id="clientPasswordModalTitle">Change Portal Password</h3>
+          <p>Enter your current password to verify your identity. Saved passwords cannot be displayed; use the eye buttons to view what you type.</p>
+        </div>
+        <button class="password-modal-close" id="closeClientPasswordModal" type="button" aria-label="Close password dialog">&times;</button>
+      </div>
+      <form id="clientChangePasswordForm">
+        <div class="settings-password-grid">
+          <div class="settings-password-field">
+            <label for="clientCurrentPassword">Current password</label>
+            <div class="settings-password-control">
+              <input type="password" id="clientCurrentPassword" autocomplete="current-password" required>
+              <button class="settings-password-toggle" type="button" data-password-toggle="clientCurrentPassword" aria-label="Show current password" aria-pressed="false" title="Show password"><i data-lucide="eye" style="width:16px;height:16px;"></i></button>
+            </div>
+          </div>
+          <div class="settings-password-field">
+            <label for="clientNewPassword">New password</label>
+            <div class="settings-password-control">
+              <input type="password" id="clientNewPassword" autocomplete="new-password" required>
+              <button class="settings-password-toggle" type="button" data-password-toggle="clientNewPassword" aria-label="Show new password" aria-pressed="false" title="Show password"><i data-lucide="eye" style="width:16px;height:16px;"></i></button>
+            </div>
+          </div>
+          <div class="settings-password-field">
+            <label for="clientConfirmPassword">Confirm new password</label>
+            <div class="settings-password-control">
+              <input type="password" id="clientConfirmPassword" autocomplete="new-password" required>
+              <button class="settings-password-toggle" type="button" data-password-toggle="clientConfirmPassword" aria-label="Show password confirmation" aria-pressed="false" title="Show password"><i data-lucide="eye" style="width:16px;height:16px;"></i></button>
+            </div>
+          </div>
+        </div>
+        <ul class="settings-password-checklist" id="clientPasswordChecklist" aria-live="polite">
+          <li data-rule="length">At least 8 characters</li>
+          <li data-rule="upper">One uppercase letter (A–Z)</li>
+          <li data-rule="lower">One lowercase letter (a–z)</li>
+          <li data-rule="digits">At least 2 digits (0–9)</li>
+        </ul>
+        <p class="settings-password-status" id="clientPasswordStatus" role="status" aria-live="polite"></p>
+        <div class="password-modal-actions">
+          <button class="btn-ghost" id="cancelClientPasswordModal" type="button">Cancel</button>
+          <button class="btn-primary" id="clientChangePasswordBtn" type="submit">Save Password</button>
+        </div>
+      </form>
     </div>
   </div>
 

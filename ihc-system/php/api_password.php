@@ -77,6 +77,19 @@ function requireClerkOrAdmin(PDO $pdo, $actorId): string {
     }
     return $role;
 }
+function assignedClientEmails(PDO $pdo, string $role, string $actorId): ?array {
+    if ($role !== 'clerk') return null;
+    $assignedEmails = [];
+    $assigned = $pdo->prepare(
+        "SELECT DISTINCT LOWER(email) AS email FROM contracts
+         WHERE officer_id = ? AND email IS NOT NULL AND TRIM(email) <> ''"
+    );
+    $assigned->execute([$actorId]);
+    foreach ($assigned->fetchAll(PDO::FETCH_COLUMN) as $email) {
+        $assignedEmails[(string)$email] = true;
+    }
+    return $assignedEmails;
+}
 
 $in = json_decode(file_get_contents('php://input') ?: '', true);
 if (!is_array($in)) $in = [];
@@ -104,18 +117,7 @@ try {
     if ($action === 'list_client_requests') {
         $actorId = (string)($_GET['actorId'] ?? '');
         $role = requireClerkOrAdmin($pdo, $actorId);
-        $assignedEmails = null;
-        if ($role === 'clerk') {
-            $assignedEmails = [];
-            $assigned = $pdo->prepare(
-                "SELECT DISTINCT LOWER(email) AS email FROM contracts
-                 WHERE officer_id = ? AND email IS NOT NULL AND TRIM(email) <> ''"
-            );
-            $assigned->execute([$actorId]);
-            foreach ($assigned->fetchAll(PDO::FETCH_COLUMN) as $email) {
-                $assignedEmails[(string)$email] = true;
-            }
-        }
+        $assignedEmails = assignedClientEmails($pdo, $role, $actorId);
 
         $rows = $pdo->query(
             "SELECT id, email, account_name, requested_at
@@ -135,6 +137,32 @@ try {
             ];
         }
         out(['success' => true, 'requests' => $requests]);
+    }
+
+    // --- Clerk: resolved client reset request history -----------------
+    if ($action === 'list_client_history') {
+        $actorId = (string)($_GET['actorId'] ?? '');
+        $role = requireClerkOrAdmin($pdo, $actorId);
+        $assignedEmails = assignedClientEmails($pdo, $role, $actorId);
+        $rows = $pdo->query(
+            "SELECT id, email, account_name, requested_at, status, resolved_at
+             FROM password_reset_requests
+             WHERE account_type = 'client' AND status <> 'pending'
+             ORDER BY COALESCE(resolved_at, requested_at) DESC, id DESC"
+        )->fetchAll();
+        $history = [];
+        foreach ($rows as $r) {
+            if ($assignedEmails !== null && !isset($assignedEmails[strtolower((string)$r['email'])])) continue;
+            $history[] = [
+                'id' => (int)$r['id'],
+                'email' => (string)$r['email'],
+                'name' => (string)($r['account_name'] ?? ''),
+                'requestedAt' => (string)$r['requested_at'],
+                'status' => (string)$r['status'],
+                'resolvedAt' => (string)($r['resolved_at'] ?? ''),
+            ];
+        }
+        out(['success' => true, 'history' => $history]);
     }
 
     // --- Admin: list pending requests ---------------------------------
@@ -191,8 +219,10 @@ try {
         $email = strtolower(trim((string)($in['email'] ?? '')));
         $current = (string)($in['currentPassword'] ?? '');
         $new = (string)($in['newPassword'] ?? '');
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) out(['success' => false, 'message' => 'Enter a valid account email.'], 400);
+        if ($current === '') out(['success' => false, 'message' => 'Enter your current password.'], 400);
         if (strlen($new) < 8) out(['success' => false, 'message' => 'New password must be at least 8 characters.'], 400);
-        if ($new === $current) out(['success' => false, 'message' => 'New password must be different from the temporary one.'], 400);
+        if ($new === $current) out(['success' => false, 'message' => 'New password must be different from your current password.'], 400);
         $acct = findAccount($pdo, $email);
         if (!$acct || $acct['hash'] === '' || !password_verify($current, $acct['hash'])) {
             out(['success' => false, 'message' => 'Current password is incorrect.'], 401);

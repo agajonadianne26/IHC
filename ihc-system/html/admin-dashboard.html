@@ -1085,6 +1085,21 @@
       margin-right: 5px;
     }
     .team-edit-btn:hover { background: var(--bg-main); }
+    .team-portal-btn {
+      border: 1px solid #c4b5fd;
+      background: #f5f3ff;
+      color: #7c3aed;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 5px 10px;
+      cursor: pointer;
+      transition: all var(--transition);
+      margin-right: 6px;
+    }
+    .team-portal-btn:hover { background: #8b5cf6; color: #fff; }
+    html[data-theme="dark"] .team-portal-btn { background: rgba(139,92,246,0.15); border-color: #8b5cf6; color: #c4b5fd; }
+    html[data-theme="dark"] .team-portal-btn:hover { background: #8b5cf6; color: #fff; }
     .team-delete-btn {
       background: var(--bg-card);
       border: 1px solid #fecaca;
@@ -3035,6 +3050,44 @@
       <div class="inv-modal-foot">
         <button class="btn-cancel-inv" id="staffCancelBtn" type="button">Cancel</button>
         <button class="btn-save-inv" id="staffSaveBtn" type="button">Save Clerk</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clerk Portal Access modal — change/reset a clerk account password -->
+  <div class="modal-overlay" id="clerkPortalModal" role="presentation">
+    <div class="inv-modal" style="max-width:460px;" role="dialog" aria-modal="true" aria-labelledby="clerkPortalTitle">
+      <div class="inv-modal-head">
+        <div>
+          <h3 id="clerkPortalTitle">Portal Access</h3>
+          <p id="clerkPortalSub">Set a new password for this clerk account.</p>
+        </div>
+        <button class="inv-modal-close" id="clerkPortalClose" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="inv-modal-body">
+        <div class="inv-form-grid" style="grid-template-columns:1fr;">
+          <div class="inv-form-group">
+            <label>Clerk Name</label>
+            <input type="text" id="cpName" readonly>
+          </div>
+          <div class="inv-form-group">
+            <label>Email</label>
+            <input type="text" id="cpEmail" readonly>
+          </div>
+          <div class="inv-form-group">
+            <label for="cpPassword">New Password <span style="color:#e11d48;">*</span></label>
+            <div class="staff-password-control">
+              <input type="password" id="cpPassword" autocomplete="new-password" placeholder="At least 8 characters">
+              <button class="btn-cancel-inv" id="cpPasswordToggle" type="button" aria-controls="cpPassword" aria-pressed="false">View Password</button>
+            </div>
+            <div class="inv-hint" style="margin-top:8px;">Enter a new password for this clerk. They can use it to sign in immediately.</div>
+          </div>
+        </div>
+        <div class="inv-hint" id="cpStatus" style="margin-top:12px;color:#b91c1c;"></div>
+      </div>
+      <div class="inv-modal-foot">
+        <button class="btn-cancel-inv" id="cpCancelBtn" type="button">Cancel</button>
+        <button class="btn-save-inv" id="cpSaveBtn" type="button">Save Portal Access</button>
       </div>
     </div>
   </div>
@@ -5173,6 +5226,104 @@ function applyCashFlow(cf) {
       if (e.key === 'Enter') { e.preventDefault(); saveStaffAccount(); }
     });
 
+    /* ---- Clerk Portal Access (password change) modal ---- */
+    let cpTarget = null;
+
+    function cpEls() {
+      return {
+        modal: document.getElementById('clerkPortalModal'),
+        name: document.getElementById('cpName'),
+        email: document.getElementById('cpEmail'),
+        password: document.getElementById('cpPassword'),
+        status: document.getElementById('cpStatus'),
+        toggle: document.getElementById('cpPasswordToggle'),
+        saveBtn: document.getElementById('cpSaveBtn')
+      };
+    }
+
+    function setCpPasswordVisibility(visible) {
+      const { password, toggle } = cpEls();
+      if (!password || !toggle) return;
+      password.type = visible ? 'text' : 'password';
+      toggle.textContent = visible ? 'Hide Password' : 'View Password';
+      toggle.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    }
+
+    function openClerkPortalModal(clerk) {
+      const { modal, name, email, password, status } = cpEls();
+      cpTarget = clerk;
+      if (name) name.value = clerk.name || '';
+      if (email) email.value = clerk.email || '';
+      if (password) password.value = '';
+      if (status) status.textContent = '';
+      setCpPasswordVisibility(false);
+      modal?.classList.add('visible');
+      setTimeout(() => password?.focus(), 50);
+    }
+
+    function closeClerkPortalModal() {
+      const { modal, password, status } = cpEls();
+      modal?.classList.remove('visible');
+      cpTarget = null;
+      if (password) password.value = '';
+      if (status) status.textContent = '';
+      setCpPasswordVisibility(false);
+    }
+
+    async function saveClerkPortalAccess() {
+      if (!canManageStaff || !cpTarget) return;
+      const { password: pwEl, status, saveBtn } = cpEls();
+      const password = pwEl ? pwEl.value : '';
+      if (!password || password.length < 8) {
+        if (status) { status.textContent = 'Password must be at least 8 characters.'; status.style.color = '#b91c1c'; }
+        return;
+      }
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
+      if (status) status.textContent = '';
+      try {
+        const res = await fetch(API_BASE + '/php/api_admin.php?action=staff_update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'staff_update',
+            staffId: Number(cpTarget.officerId),
+            fullName: cpTarget.name || '',
+            email: cpTarget.email || '',
+            officerCode: cpTarget.officerCode || '',
+            password: password,
+            actorId: currentUser.officerId || '',
+            actorName: currentUser.name || currentUser.email || ''
+          })
+        });
+        const data = await res.json().catch(() => ({ success: false, message: 'Server error (HTTP ' + res.status + ').' }));
+        if (!res.ok || !data.success) throw new Error(data.message || 'Could not update the password.');
+        const savedName = cpTarget.name || 'clerk';
+        closeClerkPortalModal();
+        showToast('Portal access password updated for ' + savedName + '.', 'success');
+        loadAuditLog();
+      } catch (err) {
+        if (status) { status.textContent = err.message; status.style.color = '#b91c1c'; }
+      } finally {
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Portal Access'; }
+      }
+    }
+
+    document.getElementById('clerkPortalClose')?.addEventListener('click', closeClerkPortalModal);
+    document.getElementById('cpCancelBtn')?.addEventListener('click', closeClerkPortalModal);
+    document.getElementById('cpSaveBtn')?.addEventListener('click', saveClerkPortalAccess);
+    document.getElementById('cpPasswordToggle')?.addEventListener('click', () => {
+      const pw = document.getElementById('cpPassword');
+      setCpPasswordVisibility(pw ? pw.type === 'password' : true);
+    });
+    document.getElementById('clerkPortalModal')?.addEventListener('click', (e) => { if (e.target.id === 'clerkPortalModal') closeClerkPortalModal(); });
+    document.addEventListener('keydown', (e) => {
+      const modal = document.getElementById('clerkPortalModal');
+      if (e.key === 'Escape' && modal?.classList.contains('visible')) closeClerkPortalModal();
+    });
+    document.getElementById('cpPassword')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); saveClerkPortalAccess(); }
+    });
+
     const STATUS_LABEL = { paid:'Settled', current:'Current', 'due-soon':'Due Soon', overdue:'Overdue' };
     const STATUS_CLASS  = { paid:'ok', current:'ok', 'due-soon':'warn', overdue:'danger' };
 
@@ -5226,6 +5377,7 @@ function applyCashFlow(cf) {
             : '');
         const actions = (canManageStaff && g.role === 'clerk')
           ? '<td style="white-space:nowrap;">'
+            + '<button type="button" class="team-portal-btn" data-staff-id="'+teamEsc(g.officerId)+'" title="Set or change this clerk\'s password">Portal Access</button>'
             + '<button type="button" class="team-edit-btn" data-staff-id="'+teamEsc(g.officerId)+'">Edit</button>'
             + '<button type="button" class="team-delete-btn" data-staff-id="'+teamEsc(g.officerId)+'" data-staff-name="'+teamEsc(g.name)+'" data-staff-clients="'+Number(g.clientCount||0)+'">Delete</button>'
             + '</td>'
@@ -5245,7 +5397,14 @@ function applyCashFlow(cf) {
           + '</tr>';
       }).join('');
 
-      // Edit / delete clerk accounts (admin only)
+      // Edit / delete / portal-access clerk accounts (admin only)
+      body.querySelectorAll('.team-portal-btn').forEach(btn=>{
+        btn.addEventListener('click', (e)=>{
+          e.stopPropagation();
+          const clerk = (teamData.clerks || []).find(o => String(o.officerId) === String(btn.dataset.staffId));
+          if (clerk) openClerkPortalModal(clerk);
+        });
+      });
       body.querySelectorAll('.team-edit-btn').forEach(btn=>{
         btn.addEventListener('click', (e)=>{
           e.stopPropagation();

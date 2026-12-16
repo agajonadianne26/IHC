@@ -30,6 +30,9 @@ try {
 
     $email = trim((string)($data['email'] ?? ''));
     $password = (string)($data['password'] ?? '');
+    $hasRequestId = array_key_exists('requestId', $data);
+    $requestId = $hasRequestId ? (int)$data['requestId'] : 0;
+    $actorId = trim((string)($data['actorId'] ?? ''));
 
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Please enter a valid email address.');
     if ($password === '') throw new RuntimeException('Client Portal Password is required.');
@@ -37,13 +40,7 @@ try {
     if (!preg_match('/[A-Z]/', $password)) throw new RuntimeException('Portal password must include at least one uppercase letter.');
     if (!preg_match('/[a-z]/', $password)) throw new RuntimeException('Portal password must include at least one lowercase letter.');
     if (preg_match_all('/\d/', $password) < 2) throw new RuntimeException('Portal password must include at least 2 digits.');
-
-    // An account can only be provisioned for an email the system already
-    // knows. Backfill name/phone from that client's newest contract.
-    $stmt = $pdo->prepare('SELECT client_name, cellphone_number FROM contracts WHERE LOWER(email) = LOWER(?) ORDER BY id DESC LIMIT 1');
-    $stmt->execute([$email]);
-    $contract = $stmt->fetch();
-    if (!$contract) throw new RuntimeException('No contract is registered for this email address.');
+    if ($hasRequestId && $requestId <= 0) throw new RuntimeException('Invalid password request.');
 
     // Same self-healing DDL as backend/db.php — kept in both places because
     // neither file is a shared include in this codebase.
@@ -61,6 +58,42 @@ try {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
     );
 
+    if ($requestId > 0) {
+        $pdo->beginTransaction();
+        $roleStmt = $pdo->prepare('SELECT role FROM officers WHERE id = ? LIMIT 1');
+        $roleStmt->execute([$actorId]);
+        $roleRow = $roleStmt->fetch();
+        if (!$roleRow || strtolower(trim((string)$roleRow['role'])) !== 'clerk') {
+            throw new RuntimeException('Clerk access required to complete a client password request.');
+        }
+
+        $requestStmt = $pdo->prepare(
+            "SELECT id FROM password_reset_requests
+             WHERE id = ? AND account_type = 'client' AND status = 'pending' AND LOWER(email) = LOWER(?)
+             LIMIT 1 FOR UPDATE"
+        );
+        $requestStmt->execute([$requestId, $email]);
+        if (!$requestStmt->fetch()) {
+            throw new RuntimeException('This password request is no longer pending or does not match the client.');
+        }
+    }
+
+    // An account can only be provisioned for an email the system already
+    // knows. Request-driven updates are limited to the acting clerk's clients.
+    $contractSql = 'SELECT client_name, cellphone_number FROM contracts WHERE LOWER(email) = LOWER(?)';
+    $contractParams = [$email];
+    if ($requestId > 0) {
+        $contractSql .= ' AND officer_id = ?';
+        $contractParams[] = $actorId;
+    }
+    $contractSql .= ' ORDER BY id DESC LIMIT 1';
+    $stmt = $pdo->prepare($contractSql);
+    $stmt->execute($contractParams);
+    $contract = $stmt->fetch();
+    if (!$contract) throw new RuntimeException(
+        $requestId > 0 ? 'No assigned contract is registered for this client.' : 'No contract is registered for this email address.'
+    );
+
     $acctStmt = $pdo->prepare(
         'INSERT INTO client_accounts (email, password_hash, full_name, cellphone_number)
          VALUES (:email, :password_hash, :full_name, :cellphone_number)
@@ -75,6 +108,16 @@ try {
         ':full_name'=>(string)$contract['client_name'],
         ':cellphone_number'=>(string)$contract['cellphone_number']
     ]);
+    if ($requestId > 0) {
+        $resolved = $pdo->prepare(
+            "UPDATE password_reset_requests
+             SET status = 'completed', resolved_at = NOW(), resolved_by = ?
+             WHERE id = ? AND status = 'pending'"
+        );
+        $resolved->execute([$actorId, $requestId]);
+        if ($resolved->rowCount() !== 1) throw new RuntimeException('The password request could not be marked completed.');
+        $pdo->commit();
+    }
     // MySQL row count for INSERT ... ON DUPLICATE KEY UPDATE:
     // 1 = account created, 2 = existing account updated, 0 = updated but unchanged.
     $acctRows = $acctStmt->rowCount();
@@ -82,12 +125,14 @@ try {
 
     echo json_encode([
         'success'=>true,
-        'message'=>$accountAction === 'created'
+        'message'=>($accountAction === 'created'
             ? 'Portal account created for ' . $email . ' — hand the password to the buyer.'
-            : 'Portal password updated for ' . $email . '.',
+            : 'Portal password updated for ' . $email . '.')
+            . ($requestId > 0 ? ' Password request moved to history.' : ''),
         'accountAction'=>$accountAction
     ]);
 } catch (Throwable $e) {
+    if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
     http_response_code(400);
     echo json_encode(['success'=>false,'message'=>$e->getMessage()]);
 }
