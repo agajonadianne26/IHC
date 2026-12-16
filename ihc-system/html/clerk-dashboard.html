@@ -3121,7 +3121,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
                 <li>Collections already recorded for that month are added as payments (OR shows <em>FOR OR</em> when not yet issued).</li>
                 <li>Only rows whose <em>Collection Officer</em> is your officer code are accepted. Rows already in the system are skipped.</li>
                 <li>Email and cellphone come from the workbook's <em>Buyer's Email</em> / <em>Buyer's Cellphone</em> columns — check and correct them here before importing. Accounts without them get no reminders until you complete them below.</li>
-                <li>Every import becomes a batch <strong>For Verification</strong> (Step 3): edit or undo it there, then Confirm when it is correct.</li>
+                <li>Every import becomes a batch <strong>For Verification</strong> (Step 3): edit or undo it there, then Confirm when it is correct. A confirmed batch can be brought back to For Verification if you need to edit or undo it again.</li>
               </ul>
               </details>
               <div id="impStatus" class="imp-status" role="status"></div>
@@ -3188,7 +3188,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
               <div class="nc-card-icon"><i data-lucide="shield-check"></i></div>
               <div>
                 <h3>Step 3 · Verify imported batches</h3>
-                <p>Imported accounts stay <strong>For Verification</strong>: you can still edit them or undo the whole batch, and no automated reminders go out. Confirm a batch once it is correct — it is then final.</p>
+                <p>Imported accounts stay <strong>For Verification</strong>: you can still edit them or undo the whole batch, and no automated reminders go out. Confirm a batch once it is correct — a confirmed batch can be brought back to For Verification (<strong>Back to For Verification</strong>) if you need to edit or undo it again.</p>
               </div>
             </div>
             <div class="imp-pad">
@@ -7394,7 +7394,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
           + (pending
             ? '<button type="button" class="imp-btn-sm ok" data-act="confirm" data-id="' + b.batchId + '">Confirm</button>'
               + '<button type="button" class="imp-btn-sm danger" data-act="undo" data-id="' + b.batchId + '">Undo</button>'
-            : '');
+            : '<button type="button" class="imp-btn-sm" data-act="unconfirm" data-id="' + b.batchId + '" title="Return this confirmed batch to For Verification so it can be edited or undone again">Back to For Verification</button>');
         return '<tr data-batch="' + b.batchId + '">'
           + '<td><strong>#' + b.batchId + '</strong><span class="imp-sub">' + escapeHtml(b.cutoffLabel || '') + ' &bull; ' + escapeHtml(String(b.createdAt || '').slice(0, 16)) + '</span></td>'
           + '<td>' + escapeHtml(b.fileName || '—') + '</td>'
@@ -7580,13 +7580,17 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       if (act === 'skipped') { impToggleSkipped(batchId); return; }
       if (act === 'skipped-csv') { impSkippedCsv(batchId); return; }
       if (act === 'confirm') {
-        if (!(await ihcConfirm('Confirm batch #' + batchId + '?\n\nAfter confirming, these accounts are FINAL: they can no longer be edited here and the batch can no longer be undone. Automated reminders will start for accounts with contact details.', { title: 'Confirm batch', okText: 'Confirm batch' }))) return;
+        if (!(await ihcConfirm('Confirm batch #' + batchId + '?\n\nAfter confirming, these accounts are final: they can no longer be edited here and the batch can no longer be undone — unless you bring the batch back to For Verification. Automated reminders will start for accounts with contact details.', { title: 'Confirm batch', okText: 'Confirm batch' }))) return;
+      }
+      if (act === 'unconfirm') {
+        if (!(await ihcConfirm('Bring batch #' + batchId + ' back to "For Verification"?\n\nIts accounts become editable again and the batch can be undone, and automated reminders pause for these accounts until you confirm the batch again. Nothing is deleted.', { title: 'Back to For Verification', okText: 'Back to For Verification' }))) return;
       }
       if (act === 'undo') {
         if (!(await ihcConfirm('Undo batch #' + batchId + '?\n\nAll accounts, imported payments and units created by this import will be removed, as if it never happened. You can upload the corrected Excel again afterwards.', { title: 'Undo batch', okText: 'Undo batch', danger: true }))) return;
       }
       try {
-        const res = await impApi({ action: act === 'confirm' ? 'confirm_batch' : 'undo_batch', batchId });
+        const apiAction = act === 'confirm' ? 'confirm_batch' : act === 'unconfirm' ? 'unconfirm_batch' : 'undo_batch';
+        const res = await impApi({ action: apiAction, batchId });
         showToast(escapeHtml(res.message), 'success');
         if (impReview.batchId === batchId) {
           if (act === 'undo') { document.getElementById('impReview').hidden = true; impReview = { batchId: null, status: null, accounts: [] }; }
