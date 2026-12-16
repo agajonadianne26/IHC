@@ -259,13 +259,13 @@ function as_balances(PDO $pdo, array $contracts): array {
         foreach ($pdo->query('SELECT payment_id, SUM(principal_amount) p FROM payment_allocations GROUP BY payment_id') as $a) $principal[(int)$a['payment_id']] = (float)$a['p'];
     } catch (Throwable $e) { $principal = []; }
     $pays = []; $last = []; $cash = [];
-    foreach ($pdo->query('SELECT id, contract_id, amount, date_collected FROM payments ORDER BY date_collected, id') as $p) {
+    foreach ($pdo->query('SELECT id, contract_id, amount, date_collected, payment_method FROM payments ORDER BY date_collected, id') as $p) {
         if (!preg_match('/(\d+)\s*$/', (string)$p['contract_id'], $m)) continue;
         $k = (int)$m[1];
         if (!isset($want[$k])) continue;
         $amt = (float)$p['amount'];
         $pa = $principal[(int)$p['id']] ?? $amt;
-        $pays[$k][] = ['date' => (string)$p['date_collected'], 'amount' => $pa, 'principalAmount' => $pa, 'cash' => $amt];
+        $pays[$k][] = ['date' => (string)$p['date_collected'], 'amount' => $pa, 'principalAmount' => $pa, 'method' => $p['payment_method'] !== null ? (string)$p['payment_method'] : null, 'cash' => $amt];
         $cash[$k] = ($cash[$k] ?? 0.0) + $amt;
         $last[$k] = (string)$p['date_collected'];
     }

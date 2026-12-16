@@ -75,7 +75,7 @@ try {
     $paidByContract = [];   // contractId => float
     $paidMonthByContract = []; // contractId => ['YYYY-MM' => float]
     $paysByContract = [];   // contractId => [ ['date','amount'] ] chronological
-    foreach ($pdo->query('SELECT id, contract_id, amount, date_collected FROM payments ORDER BY date_collected, id') as $p) {
+    foreach ($pdo->query('SELECT id, contract_id, amount, date_collected, payment_method FROM payments ORDER BY date_collected, id') as $p) {
         if (!preg_match('/(\d+)\s*$/', (string)$p['contract_id'], $m)) continue;
         $key = (int)$m[1];
         $amt = (float)$p['amount'];
@@ -87,6 +87,7 @@ try {
             'date' => (string)$p['date_collected'],
             'amount' => $principalAmt,
             'principalAmount' => $principalAmt,
+            'method' => $p['payment_method'] !== null ? (string)$p['payment_method'] : null,
             'cash' => $amt, // actual money received (Dues "Collected")
         ];
     }

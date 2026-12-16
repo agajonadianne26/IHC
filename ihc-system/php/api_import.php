@@ -391,6 +391,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         $accountClass = strtoupper(imp_str($ov['accountClass'] ?? ''));
         if (!in_array($accountClass, ['ONGOING', 'FINISHED', 'CANCELLED', 'REVIEW'], true)) $accountClass = '';
         $soft = 0; // errors the clerk can fix by entering balance / monthly / first due
+        $missingBalance = false; $missingMonthly = false;
 
         $balance = imp_num($cell($cells, $arIdx));
         $ovBalance = imp_num($ov['balance'] ?? null);
@@ -404,7 +405,8 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         if ($rowOfficer === '') {
             $issues[] = 'No Collection Officer — will be assigned to you.';
         }
-        if ($balance === null || $balance <= 0.009) { $errors[] = 'No AR balance as of the cutoff (zero or blank) — enter the balance if there is still something to collect.'; $soft++; }
+        $missingBalance = ($balance === null || $balance <= 0.009);
+        if ($missingBalance) { $errors[] = 'No AR balance as of the cutoff (zero or blank) — enter the balance if there is still something to collect.'; $soft++; }
         if ($project === '') $issues[] = 'No project.';
         if ($actualDue < 0) { $issues[] = 'Negative Actual due ignored.'; $actualDue = 0.0; }
         if ($arrears < 0) { $issues[] = 'Negative ARREARS ignored.'; $arrears = 0.0; }
@@ -445,7 +447,8 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             $info[] = 'Monthly entered by you.';
         }
         $monthly = round($monthly, 2);
-        if ($monthly <= 0.009) { $errors[] = 'No monthly amount in the Excel — enter the monthly amount (and first due date) to import it.'; $soft++; }
+        $missingMonthly = ($monthly <= 0.009);
+        if ($missingMonthly) { $errors[] = 'No monthly amount in the Excel — enter the monthly amount (and first due date) to import it.'; $soft++; }
         $paidAhead = $lastPaid !== null && $lastPaid >= imp_ymd($cutY, $cutM, 1);
         if ($onHold && !$paidAhead) {
             $issues[] = 'No dues since earlier this year' . ($status !== '' ? ' (' . $status . ')' : '') . '. It will become due monthly again from the first due date shown.';
@@ -509,8 +512,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         $terms = 0;
         if ($balance !== null && $balance > 0.009 && $monthly > 0.009) {
             $terms = max(1, (int)ceil(round($balance / $monthly, 6)));
-            if ($terms > 600) { $errors[] = 'Balance ÷ monthly is ' . $terms . ' months — correct the balance or the monthly amount.'; $soft++; }
-            elseif ($terms > 360) $issues[] = 'Very long remaining term (' . $terms . ' months) — check if the balance includes a bank/Pag-IBIG loan.';
+            if ($terms > 360) $issues[] = 'Very long remaining term (' . $terms . ' months) — check if the balance includes a bank/Pag-IBIG loan.';
         }
 
         // Collection already recorded for the cutoff month.
@@ -596,8 +598,9 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
                         ? 'Collected ' . $peso($oldPaid) . ' → ' . $peso($payment['amount']) . ' (' . $payment['date'] . ', ' . $payment['orNumber'] . ').'
                         : 'Collected ' . $peso($oldPaid) . ' → none (the Excel has no collection).';
                 }
-                if ((int)$ex['needs_monthly'] !== ($errors && count($errors) === $soft ? 1 : 0)) {
-                    $changes[] = $errors && count($errors) === $soft ? 'Becomes "Needs monthly".' : 'No longer "Needs monthly".';
+                $becomesNeeds = $errors && count($errors) === $soft && !$missingBalance && $missingMonthly;
+                if ((int)$ex['needs_monthly'] !== ($becomesNeeds ? 1 : 0)) {
+                    $changes[] = $becomesNeeds ? 'Becomes "Needs monthly".' : 'No longer "Needs monthly".';
                 }
                 $oldRaw = json_decode((string)$ex['legacy_data'], true) ?: [];
                 if (!$changes && $oldRaw != $raw) $changes[] = 'Other Excel details changed (due, arrears, status…).';
@@ -610,14 +613,22 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             }
         }
 
-        // Blocked only by a missing monthly / balance (or an impossible term):
-        // still imported so the account and its Excel balance are in the
-        // system, but flagged "Needs monthly" — no schedule, dues or reminders
-        // until the clerk enters the amounts (Import page or Fix box).
+        // Blocked only by amounts the clerk can fix in the preview / batch
+        // verification: still imported into the FOR_VERIFICATION batch so the
+        // account and its Excel row are in the system to be completed, but:
+        //  - missing monthly (balance present) -> flagged "Needs monthly"
+        //    (no schedule, dues or reminders until the monthly is entered);
+        //  - missing AR balance -> NOT flagged needs_monthly; imported at
+        //    ₱0 for verification and completed there (balance, plus monthly
+        //    when both are missing) via the batch Review / Edit panel.
+        $fixable = $errors && count($errors) === $soft;
         $needsMonthly = false;
-        if ($errors && count($errors) === $soft) {
+        if ($fixable && !$missingBalance && $missingMonthly) {
             $needsMonthly = true;
             foreach ($errors as $e) $issues[] = 'Imports as "Needs monthly": ' . $e;
+            $errors = [];
+        } elseif ($fixable && $missingBalance) {
+            foreach ($errors as $e) $issues[] = 'Imports with no AR balance (for verification): ' . $e;
             $errors = [];
         }
 
@@ -660,8 +671,9 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             'existingContractId' => $existingId,
             // Set when the row will update that existing account instead.
             'update' => $update,
-            // Blocked only by amounts the clerk can type in the preview.
-            'fixable' => $needsMonthly,
+            // Blocked only by amounts the clerk can type in the preview
+            // (missing balance and/or missing monthly).
+            'fixable' => $fixable,
             'needsMonthly' => $needsMonthly,
             'projection' => ihc_projection_from_raw($raw, $cutY),
             'manual' => $manual ?: null,
@@ -803,8 +815,8 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
                 account_status = ?, account_remarks = ?, email = ?, cellphone_number = ?, needs_completion = ?
          WHERE id = ?'
     )->execute([
-        $bal, $bal, $cutoff['asOf'], $nm && $r['monthly'] <= 0.009 ? null : $r['monthly'],
-        $nm ? 1 : $r['terms'], $r['startDate'], $nm ? 1 : 0,
+        $bal, $bal, $cutoff['asOf'], (float)$r['monthly'] <= 0.009 ? null : $r['monthly'],
+        $nm ? 1 : max(1, (int)$r['terms']), $r['startDate'], $nm ? 1 : 0,
         json_encode($r['raw'], JSON_UNESCAPED_UNICODE), json_encode($r['projection'] ?: new stdClass()),
         $r['status'], $r['remarks'], $email, $phone, ($email === '' || $phone === '') ? 1 : 0,
         $cid,
@@ -926,9 +938,9 @@ function imp_account_view(PDO $pdo, array $c): array {
     $cid = (int)$c['id'];
     $imported = imp_imported_payments($pdo, $cid);
     $schedulePayments = [];
-    $st = $pdo->prepare('SELECT amount, date_collected FROM payments WHERE contract_id IN (?, ?, ?) ORDER BY date_collected, id');
+    $st = $pdo->prepare('SELECT amount, date_collected, payment_method FROM payments WHERE contract_id IN (?, ?, ?) ORDER BY date_collected, id');
     $st->execute(['CON-' . $cid, (string)$cid, 'IHC-' . $cid]);
-    foreach ($st->fetchAll() as $p) $schedulePayments[] = ['amount' => (float)$p['amount'], 'date' => (string)$p['date_collected']];
+    foreach ($st->fetchAll() as $p) $schedulePayments[] = ['amount' => (float)$p['amount'], 'date' => (string)$p['date_collected'], 'method' => $p['payment_method'] !== null ? (string)$p['payment_method'] : null];
     $sched = ihc_schedule($c, $schedulePayments);
     $next = $sched['next'];
     $first = $imported[0] ?? null;
@@ -1092,7 +1104,6 @@ try {
         if ($phone === null) imp_fail('Cellphone number must be an 11-digit mobile number (09XXXXXXXXX).');
         $balance = round($balance, 2); $monthly = round($monthly, 2);
         $terms = max(1, (int)ceil(round($balance / $monthly, 6)));
-        if ($terms > 600) imp_fail('Balance ÷ monthly is ' . $terms . ' months — check the amounts.');
         [$fy, $fm, $fd] = array_map('intval', explode('-', $firstDue));
         $startDate = imp_ymd($fy, $fm - 1, $fd);
 
@@ -1487,7 +1498,7 @@ try {
             $nm = !empty($r['needsMonthly']);
             $balanceIn = $r['openingBalance'] !== null ? max(0.0, (float)$r['openingBalance']) : 0.0;
             $insContract->execute([
-                $r['clientName'], $r['email'], $r['phone'], $balanceIn, $nm ? 1 : $r['terms'], $r['startDate'],
+                $r['clientName'], $r['email'], $r['phone'], $balanceIn, $nm ? 1 : max(1, (int)$r['terms']), $r['startDate'],
                 $r['propertyAddress'] !== '' ? $r['propertyAddress'] : null, $officerId,
                 $r['bank'], $r['annualRate'],
                 $r['project'] !== '' ? mb_substr($r['project'], 0, 255) : null,
@@ -1502,7 +1513,7 @@ try {
                 $r['collectionType'] ? mb_substr($r['collectionType'], 0, 60) : null,
                 $r['salesOfficer'] ? mb_substr($r['salesOfficer'], 0, 100) : null,
                 $r['rsDate'], $r['pdc'] ? mb_substr($r['pdc'], 0, 20) : null,
-                $r['status'], $r['remarks'], $nm && $r['monthly'] <= 0.009 ? null : $r['monthly'],
+                $r['status'], $r['remarks'], (float)$r['monthly'] <= 0.009 ? null : $r['monthly'],
                 $balanceIn, $asOf,
                 json_encode($r['raw'], JSON_UNESCAPED_UNICODE),
                 $now, $officerId, $batchId,

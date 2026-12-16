@@ -7028,8 +7028,8 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       if (!bal || !mo) { est.textContent = !bal ? 'Enter the balance' : 'Enter the monthly amount'; est.classList.add('bad'); return; }
       const months = Math.ceil(bal / mo - 1e-9);
       const yrs = months >= 24 ? ' (' + (months / 12).toFixed(1) + ' yrs)' : '';
-      est.textContent = '≈ ' + months + ' month(s)' + yrs + (months > 600 ? ' — too long, max 600' : '');
-      est.classList.toggle('bad', months > 600);
+      est.textContent = '≈ ' + months + ' month(s)' + yrs;
+      est.classList.remove('bad');
     }
 
     // Re-run the server checks with the amounts typed into fixable rows.

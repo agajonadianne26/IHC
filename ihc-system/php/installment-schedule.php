@@ -37,6 +37,14 @@ function ihc_schedule_payment_amount(array $payment): float {
     return max(0.0, (float)($payment['amount'] ?? 0));
 }
 
+/** True for collection-Excel payments (`payment_method = 'Imported (Excel)'`).
+ *  Callers pass the method under 'method' (some legacy rows use the column
+ *  names); anything else is a system-posted payment. */
+function ihc_is_imported_payment(array $payment): bool {
+    $method = $payment['method'] ?? $payment['payment_method'] ?? $payment['paymentMethod'] ?? null;
+    return is_string($method) && trim($method) === 'Imported (Excel)';
+}
+
 /** Status of an unpaid installment from its due date. */
 function ihc_due_status(string $dueDate, string $today): string {
     if ($dueDate === '') return 'current';
@@ -106,9 +114,16 @@ function ihc_schedule(array $contract, array $payments = [], ?string $today = nu
     $today = $today ?? date('Y-m-d');
     // Imported without a usable monthly amount: nothing is scheduled (so no
     // dues, aging or reminders) until the clerk sets the monthly. Not settled.
+    // Imported (Excel) collections are ignored here: there is no schedule to
+    // allocate them against yet, so the AR balance stays gross until the
+    // monthly is set (then they allocate normally). System-posted payments
+    // still count.
     if (!empty($contract['needs_monthly'])) {
         $paid = 0.0;
-        foreach ($payments as $p) $paid += ihc_schedule_payment_amount($p);
+        foreach ($payments as $p) {
+            if (ihc_is_imported_payment($p)) continue;
+            $paid += ihc_schedule_payment_amount($p);
+        }
         $tcp = max(0.0, (float)($contract['total_contract_price'] ?? 0) - max(0.0, (float)($contract['discount_amount'] ?? 0)));
         return [
             'installments' => [],
