@@ -1052,7 +1052,7 @@ try {
         exit;
     }
 
-    // ---- Import batches: review / edit / undo / confirm / un-confirm ---
+    // ---- Import batches: review / edit / undo / confirm ----------------
     if ($action === 'batches') {
         $st = $pdo->prepare("SELECT * FROM import_batches WHERE officer_id = ? AND status <> 'UNDONE' ORDER BY id DESC");
         $st->execute([$officerId]);
@@ -1252,19 +1252,6 @@ try {
         imp_audit($pdo, 'contracts.import_confirmed', $officerId, (string)$officer['full_name'],
             ['batchId' => (int)$batch['id'], 'contracts' => (int)$batch['contracts_count']]);
         echo json_encode(['success' => true, 'message' => 'Batch #' . $batch['id'] . ' confirmed. Its accounts are now final and reminders are enabled.']);
-        exit;
-    }
-
-    // Undo a confirmation: back to FOR_VERIFICATION, so the batch can be
-    // reviewed/edited and undone again (and reminder_queue skips it again).
-    // imp_batch() already 404s UNDONE batches and other officers' batches.
-    if ($action === 'unconfirm_batch') {
-        $batch = imp_batch($pdo, (int)($data['batchId'] ?? 0), $officerId);
-        if ($batch['status'] !== 'CONFIRMED') imp_fail('Only a confirmed batch can be returned to "For Verification".', 409);
-        $pdo->prepare("UPDATE import_batches SET status = 'FOR_VERIFICATION', confirmed_at = NULL WHERE id = ?")->execute([(int)$batch['id']]);
-        imp_audit($pdo, 'contracts.import_unconfirmed', $officerId, (string)$officer['full_name'],
-            ['batchId' => (int)$batch['id'], 'contracts' => (int)$batch['contracts_count']]);
-        echo json_encode(['success' => true, 'message' => 'Batch #' . $batch['id'] . ' is back "For Verification" — its accounts can be edited or the batch undone again.']);
         exit;
     }
 
