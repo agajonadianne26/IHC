@@ -57,8 +57,6 @@
   .dues-kpi strong { display:block; font-size:19px; margin-top:6px; color:#0f172a; letter-spacing:-.3px; }
   .dues-kpi span { display:block; font-size:11.5px; color:#64748b; margin-top:3px; }
   .dues-kpi em { display:inline-block; font-style:normal; font-size:10px; font-weight:700; padding:1px 6px; border-radius:999px; background:#fff1f2; color:#9f1239; margin-left:4px; vertical-align:1px; }
-  .dues-kpi .dues-kpi-count { align-self:flex-start; display:inline-flex; align-items:baseline; gap:5px; margin-top:9px; padding:3px 10px; border-radius:999px; background:#f8fafc; border:1px solid #e2e8f0; color:#64748b; font-size:11px; font-weight:600; }
-  .dues-kpi .dues-kpi-count b { font-size:13px; font-weight:700; color:#334155; }
   .dues-kpi .meter { height:6px; border-radius:3px; background:#f1f5f9; overflow:hidden; margin-top:8px; }
   .dues-kpi .meter i { display:block; height:100%; background:var(--k); }
   .dues-note { font-size:11.5px; color:#9f1239; background:#fff1f2; border:1px solid #fecdd3; border-radius:8px; padding:7px 10px; }
@@ -175,8 +173,6 @@
   html[data-theme="dark"] .dues-scope b,
   html[data-theme="dark"] .dues-table th[data-sort]:hover { color:var(--text-primary, #f5f0e1); }
   html[data-theme="dark"] .dues-kpi em { background:rgba(244,63,94,.16); color:#fda4af; }
-  html[data-theme="dark"] .dues-kpi .dues-kpi-count { background:var(--bg-input, #111a31); border-color:var(--border, #2d3858); color:var(--text-secondary, #aab3c8); }
-  html[data-theme="dark"] .dues-kpi .dues-kpi-count b { color:var(--text-primary, #f5f0e1); }
   html[data-theme="dark"] .dues-kpi .meter { background:var(--border-light, #232d4a); }
   html[data-theme="dark"] .dues-kpi[data-card]:hover { border-color:var(--accent-blue, #d4af37); box-shadow:0 10px 24px rgba(0,0,0,.35); }
   html[data-theme="dark"] .dues-note { background:rgba(244,63,94,.12); border-color:rgba(244,63,94,.35); color:#fda4af; }
@@ -862,22 +858,11 @@ const state = {
       // Cards follow the collection workbook's header row:
       // Actual due + Arrears = Total due; Collected = cash received in the period.
       const rate = t.collectedRate == null ? null : t.collectedRate;
-      // Accounts with an unpaid balance (server-side, follows every filter) and
-      // the accounts listed in the table below (grows with "include overdue").
-      const unpaidAccounts = Number(t.stillUnpaidCount || 0);
-      const viewAccounts = Number(t.unpaidAccountCount || 0);
-      const olderOnly = Math.max(0, unpaidAccounts - viewAccounts);
-      const unpaidLabel = unpaidAccounts === 1 ? 'account with an unpaid balance' : 'accounts with an unpaid balance';
-      const unpaidSub = viewAccounts + ' in the Clients due list'
-        + (olderOnly > 0 ? ' • ' + olderOnly + ' owing only from earlier periods' : '');
       $('kpis').innerHTML = [
   { k: '#3b82f6', label: 'Actual due', amount: php(t.actualDue || 0), sub: 'scheduled in this period', action: 'actualDue' },
   { k: '#f43f5e', label: 'Arrears', amount: php(t.arrears || 0), sub: 'unpaid as of ' + fmtDate(d.period.from), action: 'arrears' },
   { k: '#8b5cf6', label: 'Total due', amount: php(t.totalDue || 0), sub: 'actual due + arrears', action: 'totalDue' },
   { k: '#10b981', label: 'Amount collected', amount: php(t.collected || 0), sub: (rate == null ? '—' : rate + '%') + ' of total due • ' + (t.collectedCount || 0) + ' account(s)', meter: rate, action: 'collected' },
-  { k: '#f59e0b', label: 'Still unpaid', amount: php(t.stillUnpaid || 0),
-    count: unpaidAccounts, countLabel: unpaidLabel,
-    sub: unpaidSub /* modal off for now: this total has no column in the Excel */ },
   { k: '#0ea5e9', label: 'Projected Annual Collections', amount: php(t.expectedAmount || 0), sub: (t.expectedCount || 0) + ' account(s) • annual projection', action: 'expected' },
   { k: '#64748b', label: 'Floating accounts', amount: php(t.needsMonthlyBalance || 0), sub: (t.needsMonthlyCount || 0) + ' account(s) • no monthly yet, not in dues', action: 'floating' },
     { k: '#14b8a6', label: 'Total accounts', amount: String(t.accountCount || 0), sub: o.showClerks ? (d.clerks.length + ' clerk(s) • click to see per clerk') : 'accounts in this view', action: o.showClerks ? 'clerks' : '' },
@@ -885,9 +870,6 @@ const state = {
   '<div class="dues-kpi" style="--k:' + c.k + ';"' + (c.action ? ' data-card="' + c.action + '" role="button" tabindex="0" aria-label="Show the accounts behind ' + esc(c.label) + '"' : '') + '>' +
     '<small>' + esc(c.label) + (c.tag ? '<em>' + esc(c.tag) + '</em>' : '') + '</small>' +
     '<strong>' + esc(c.amount) + '</strong>' +
-    (c.count != null
-      ? '<span class="dues-kpi-count"><b>' + esc(c.count) + '</b> ' + esc(c.countLabel) + '</span>'
-      : '') +
     '<span>' + esc(c.sub) + '</span>' +
     (c.meter != null ? '<div class="meter"><i style="width:' + Math.min(100, c.meter) + '%"></i></div>' : '') +
     (c.action ? '<span class="dues-kpi-more">View accounts ›</span>' : '') +
