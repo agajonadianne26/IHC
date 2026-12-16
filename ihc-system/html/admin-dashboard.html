@@ -2150,8 +2150,8 @@
           </div>
           <div style="margin-bottom:18px; max-width:380px;">
             <label style="font-size:11px; font-weight:700; color:var(--text-secondary); display:block; margin-bottom:6px;">Select Contract</label>
-            <select id="scheduleSelect" style="width:100%; height:42px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 12px; font-size:13px; font-family:inherit; background:#fff; color:var(--text-primary); outline:none;">
-            </select>
+                        <input type="search" id="scheduleSelect" list="scheduleList" autocomplete="off" placeholder="Type client name o contract ID..." style="width:100%; height:42px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 12px; font-size:13px; font-family:inherit; background:#fff; color:var(--text-primary); outline:none;">
+            <datalist id="scheduleList"></datalist>
           </div>
           <div class="table-scroll">
             <table class="data-table">
@@ -3718,12 +3718,16 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
        PAYMENT SCHEDULES VIEW
     ========================================== */
     function renderScheduleSelect() {
-      const sel = document.getElementById('scheduleSelect');
-      const prev = sel.value;
-      sel.innerHTML = '<option value="">Select a contract...</option>' + contracts.map(c =>
-        `<option value="${c.id}" ${c.id === prev ? 'selected' : ''}>${c.id} \u2014 ${c.client}</option>`
-      ).join('');
-      renderSchedule(sel.value);
+          const scheduleLabel = (c) => c.id + ' \u2014 ' + c.client;
+
+    function renderScheduleSelect() {
+      document.getElementById('scheduleList').replaceChildren(
+        ...contracts.map(c => new Option('', scheduleLabel(c)))
+      );
+      const typed = document.getElementById('scheduleSelect').value;
+      const match = contracts.find(c => scheduleLabel(c) === typed);
+      renderSchedule(match ? match.id : '');
+    }
     }
 
     async function renderSchedule(contractId) {
@@ -3764,8 +3768,9 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       }
     }
 
-    document.getElementById('scheduleSelect').addEventListener('change', (e) => {
-      renderSchedule(e.target.value);
+        document.getElementById('scheduleSelect').addEventListener('input', (e) => {
+      const match = contracts.find(c => scheduleLabel(c) === e.target.value);
+      if (match || !e.target.value) renderSchedule(match ? match.id : '');
     });
 
     /* ==========================================
