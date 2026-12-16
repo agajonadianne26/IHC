@@ -3119,6 +3119,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
               <ul class="imp-rules">
                 <li>Each account is imported as an <strong>opening balance</strong> as of the workbook's latest <em>AR Balance as of &hellip;</em> month, with its monthly amount and any arrears as overdue months.</li>
                 <li>Collections already recorded for that month are added as payments (OR shows <em>FOR OR</em> when not yet issued).</li>
+                <li>Rows with a blank or zero cutoff AR balance are imported as <strong>Floating (ONGOING)</strong>, not skipped for the missing balance; any cutoff-month collection is retained.</li>
                 <li>Only rows whose <em>Collection Officer</em> is your officer code are accepted. Rows already in the system are skipped.</li>
                 <li>Email and cellphone come from the workbook's <em>Buyer's Email</em> / <em>Buyer's Cellphone</em> columns — check and correct them here before importing. Accounts without them get no reminders until you complete them below.</li>
                 <li>Every import becomes a batch <strong>For Verification</strong> (Step 3): edit or undo it there, then Confirm when it is correct.</li>

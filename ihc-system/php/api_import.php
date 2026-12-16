@@ -295,7 +295,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
     // is already in the system becomes an UPDATE (Excel wins) instead of an error.
     $existingInfo = [];
     foreach ($pdo->query('SELECT id, officer_id, is_legacy, opening_balance, opening_balance_as_of, monthly_amortization,
-                                 needs_monthly, start_date, account_status, account_remarks, email, cellphone_number, legacy_data
+                                 needs_monthly, start_date, account_status, account_remarks, account_class, email, cellphone_number, legacy_data
                           FROM contracts WHERE is_legacy = 1') as $e) {
         $existingInfo[(int)$e['id']] = $e;
     }
@@ -407,6 +407,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         }
         $missingBalance = ($balance === null || $balance <= 0.009);
         if ($missingBalance) { $errors[] = 'No AR balance as of the cutoff (zero or blank) — enter the balance if there is still something to collect.'; $soft++; }
+        if ($missingBalance) $accountClass = 'ONGOING';
         if ($project === '') $issues[] = 'No project.';
         if ($actualDue < 0) { $issues[] = 'Negative Actual due ignored.'; $actualDue = 0.0; }
         if ($arrears < 0) { $issues[] = 'Negative ARREARS ignored.'; $arrears = 0.0; }
@@ -531,7 +532,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             $inv = imp_str($cell($cells, $c['invoice']));
             $orNumber = (preg_match('/\d/', $inv) && !preg_match('/for\s*or/i', $inv)) ? mb_substr($inv, 0, 100) : 'FOR OR';
             $payment = ['amount' => round($collected, 2), 'date' => $payDate, 'orNumber' => $orNumber];
-            if ($balance !== null && $collected > $balance + 0.009) $errors[] = 'Collected amount is larger than the AR balance.';
+            if (!$missingBalance && $balance !== null && $collected > $balance + 0.009) $errors[] = 'Collected amount is larger than the AR balance.';
         }
 
         // Duplicates: inside the file, then against the database.
@@ -591,6 +592,10 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
                 if ($email !== '' && $email !== $oldEmail) $changes[] = 'Email ' . ($oldEmail !== '' ? $oldEmail : 'none') . ' → ' . $email . '.';
                 $oldPhone = (string)$ex['cellphone_number'];
                 if ($phone !== '' && $phone !== $oldPhone) $changes[] = 'Cellphone ' . ($oldPhone !== '' ? $oldPhone : 'none') . ' → ' . $phone . '.';
+                $oldClass = strtoupper(trim((string)($ex['account_class'] ?? '')));
+                if ($accountClass !== '' && $accountClass !== $oldClass) {
+                    $changes[] = 'Account status ' . ($oldClass !== '' ? $oldClass : 'unclassified') . ' → ' . $accountClass . '.';
+                }
                 // The Excel's collection for this month vs the imported one.
                 $inMonth = array_values(array_filter($importedPays[$existingId] ?? [], fn($p) => (string)$p['date_collected'] >= $cutFirstDay && substr((string)$p['date_collected'], 0, 10) <= $cutLastDay));
                 $oldPaid = array_sum(array_map(fn($p) => (float)$p['amount'], $inMonth));
@@ -618,8 +623,8 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             }
         }
 
-        // No monthly amount in the Excel means a floating account ("Needs
-        // monthly"), not a skipped row — even when the same buyer also
+        // No monthly amount in the Excel means a "Needs monthly" account, not
+        // a skipped row — even when the same buyer also
         // appears again in this file or under another clerk (consolidated
         // workbooks list such an account in more than one officer's
         // section; the Nov 2026 CASIA rows are the deliberate
@@ -641,7 +646,8 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         //    (no schedule, dues or reminders until the monthly is entered);
         //  - missing AR balance -> NOT flagged needs_monthly; imported at
         //    ₱0 for verification and completed there (balance, plus monthly
-        //    when both are missing) via the batch Review / Edit panel.
+        //    when both are missing) via the batch Review / Edit panel. A
+        //    zero/blank balance is classified as Floating (ONGOING) above.
         $fixable = $errors && count($errors) === $soft;
         $needsMonthly = false;
         if ($fixable && !$missingBalance && $missingMonthly) {
@@ -649,7 +655,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             foreach ($errors as $e) $issues[] = 'Imports as "Needs monthly": ' . $e;
             $errors = [];
         } elseif ($fixable && $missingBalance) {
-            foreach ($errors as $e) $issues[] = 'Imports with no AR balance (for verification): ' . $e;
+            $issues[] = 'No AR balance at the cutoff — imports as Floating (ONGOING). Any collection recorded for the cutoff month is kept.';
             $errors = [];
         }
 
@@ -796,7 +802,7 @@ function imp_snapshot_previous_month(PDO $pdo, array $c, string $officerId): voi
 /** Apply a re-upload to an account that is already in the system (Excel wins):
  *  balance, monthly, terms, first due, Excel details and the month's collection.
  *  Runs inside the caller's transaction; returns the before/after for the audit. */
-function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, string $fileLabel): array {
+function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, string $officerName, string $fileLabel): array {
     $u = $r['update'];
     $cid = (int)$u['contractId'];
     $st = $pdo->prepare('SELECT * FROM contracts WHERE id = ? FOR UPDATE');
@@ -842,6 +848,16 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
         $r['status'], $r['remarks'], $email, $phone, ($email === '' || $phone === '') ? 1 : 0,
         $cid,
     ]);
+
+    if (!empty($r['accountClass']) && strtoupper((string)($c['account_class'] ?? '')) !== $r['accountClass']) {
+        $pdo->prepare(
+            "UPDATE contracts SET account_class = ?, account_class_source = 'import', account_class_at = NOW(), account_class_by = ?
+             WHERE id = ?"
+        )->execute([$r['accountClass'], $officerId, $cid]);
+        imp_audit($pdo, 'account.status_set', $officerId, $officerName, [
+            'contractId' => $cid, 'status' => $r['accountClass'], 'source' => 'import'
+        ]);
+    }
 
     $paymentAdded = false;
     if (!empty($u['paymentChanged'])) {
@@ -1482,7 +1498,7 @@ try {
         // Existing accounts first (no batch needed when only updating).
         $updated = []; $updatePayments = 0;
         foreach ($toUpdate as $r) {
-            $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, $fileName);
+            $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, (string)$officer['full_name'], $fileName);
             $updated[] = $res;
             if ($res['paymentAdded']) $updatePayments++;
         }
@@ -1548,10 +1564,10 @@ try {
             // Account status chosen in a skipped-row Review / Edit (or any
             // preview override) is stamped on the new account and audited.
             if (!empty($r['accountClass'])) {
-                $pdo->prepare("UPDATE contracts SET account_class = ?, account_class_source = 'manual', account_class_at = NOW(), account_class_by = ? WHERE id = ?")
+                $pdo->prepare("UPDATE contracts SET account_class = ?, account_class_source = 'import', account_class_at = NOW(), account_class_by = ? WHERE id = ?")
                     ->execute([$r['accountClass'], $officerId, $contractId]);
                 imp_audit($pdo, 'account.status_set', $officerId, (string)$officer['full_name'], [
-                    'contractId' => $contractId, 'status' => $r['accountClass'], 'source' => 'import override'
+                    'contractId' => $contractId, 'status' => $r['accountClass'], 'source' => 'import'
                 ]);
             }
 
