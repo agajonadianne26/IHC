@@ -31,6 +31,12 @@ require_once __DIR__ . '/installment-schedule.php';
 require_once __DIR__ . '/soa-builder.php';
 soa_ensure_schema($pdo);
 
+// contracts.account_class — the Active / Fully Paid / Cancelled / For Review
+// badge on the clerk's client list. Self-heal only; this endpoint never writes
+// an account status.
+require_once __DIR__ . '/legacy-import.php';
+try { ihc_ensure_account_class($pdo); } catch (Throwable $e) { /* keep serving */ }
+
 if ($officerId === '') {
     echo json_encode(['success' => false, 'message' => 'Invalid Officer ID']);
     exit;
