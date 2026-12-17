@@ -124,6 +124,9 @@ try {
     $contractRows = $pdo->query(
         'SELECT c.*, o.full_name AS clerk_name FROM contracts c LEFT JOIN officers o ON o.id = c.officer_id ORDER BY c.id'
     )->fetchAll();
+    // Imported accounts a newer Excel no longer lists (taken out by an import,
+    // kept in the table, see contracts.removed_by_batch) are not reported.
+    $contractRows = array_values(array_filter($contractRows, fn($c) => empty($c['removed_by_batch'])));
     $existing = [];
     foreach ($contractRows as $c) $existing[(int)$c['id']] = true;
     // Drop orphan payments left behind by deleted contracts (e.g. CON-7).

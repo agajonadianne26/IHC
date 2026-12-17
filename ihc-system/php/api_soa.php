@@ -57,7 +57,7 @@ try {
         // Imported accounts still "For Verification" (php/api_import.php) get
         // no automated reminders until the clerk confirms the batch.
         require_once __DIR__ . '/legacy-import.php';
-        $unverified = ihc_unverified_import_contract_ids($pdo);
+        $unverified = ihc_unverified_import_contract_ids($pdo) + ihc_removed_contract_ids($pdo);
         $needingCompletion = [];
         foreach ($pdo->query("SELECT id FROM contracts WHERE needs_completion = 1") as $contactRow) {
             $needingCompletion[(int)$contactRow['id']] = true;

@@ -50,6 +50,8 @@ if (!$officerRow || strtolower(trim((string)$officerRow['role'])) !== 'clerk') {
 $stmt = $pdo->prepare('SELECT c.* FROM contracts c WHERE c.officer_id = ? ORDER BY c.id');
 $stmt->execute([$officerId]);
 $clients = $stmt->fetchAll(PDO::FETCH_ASSOC); // FETCH_ASSOC keeps the array clean
+// Skip imported accounts a newer Excel no longer lists (contracts.removed_by_batch).
+$clients = array_values(array_filter($clients, fn($c) => empty($c['removed_by_batch'])));
 
 if (($_GET['action'] ?? '') === 'notifications') {
     $contractCodes = [];

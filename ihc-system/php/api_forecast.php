@@ -66,6 +66,7 @@ try {
 
     $expected = [];
     foreach ($pdo->query('SELECT * FROM contracts ORDER BY id') as $contract) {
+        if (!empty($contract['removed_by_batch'])) continue; // taken out by an import
         $cid = (int)$contract['id'];
         $schedule = ihc_schedule($contract, $paymentsByContract[$cid] ?? []);
         foreach ($schedule['installments'] as $inst) {

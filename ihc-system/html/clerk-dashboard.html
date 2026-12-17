@@ -3160,6 +3160,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
                   <span>These totals match my Excel.</span>
                 </label>
               </div>
+              <div class="imp-recon imp-missing" id="impMissing" hidden></div>
               <div class="table-scroll">
                 <table class="data-table imp-table">
                   <thead>
@@ -6916,7 +6917,41 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
        on commit. Keep this code free of later-declared consts: showView()
        can call loadImportIncomplete() during start-up.
     ========================================== */
-    const impState = { payload: null, data: null, rows: {}, filter: 'all', busy: false };
+    // keepIds: accounts no longer in the file that the clerk UNticked (kept in
+    // the reports); every other listed one is taken out at commit.
+    const impState = { payload: null, data: null, rows: {}, filter: 'all', busy: false, keepIds: new Set() };
+
+    // Ids of the accounts this file no longer lists that will be taken out.
+    function impRemoveIds() {
+      const d = impState.data;
+      return d && Array.isArray(d.missing) ? d.missing.map(m => m.contractId).filter(id => !impState.keepIds.has(id)) : [];
+    }
+
+    function impRenderMissing() {
+      const box = document.getElementById('impMissing');
+      const d = impState.data;
+      const list = d && Array.isArray(d.missing) ? d.missing : [];
+      box.hidden = !list.length;
+      if (!list.length) { box.innerHTML = ''; return; }
+      const removeN = impRemoveIds().length;
+      box.innerHTML = '<div class="imp-recon-head">' + list.length + ' account' + (list.length === 1 ? ' is' : 's are')
+        + ' in the system but NOT in this file</div>'
+        + '<p class="imp-sub" style="margin:0 0 8px;font-size:12px;">An earlier upload imported ' + (list.length === 1 ? 'it' : 'them')
+        + ', but this Excel no longer lists ' + (list.length === 1 ? 'it' : 'them') + '. Ticked accounts are taken out of the dashboard and reports'
+        + ' when you import (kept, not deleted — undoing this batch brings them back). Untick any account that should stay.</p>'
+        + '<div class="table-scroll"><table class="data-table imp-table"><thead><tr>'
+        + '<th><input type="checkbox" id="impMissingAll" aria-label="Take out all"' + (removeN === list.length ? ' checked' : '') + '></th>'
+        + '<th>Buyer</th><th>Property</th><th>AR balance (as of)</th><th>Monthly</th><th>From batch</th></tr></thead><tbody>'
+        + list.map(m => '<tr><td><input type="checkbox" class="imp-missing-cb" data-id="' + m.contractId + '"' + (impState.keepIds.has(m.contractId) ? '' : ' checked') + '></td>'
+          + '<td><strong>' + escapeHtml(m.clientName || '') + '</strong><span class="imp-sub">CON-' + m.contractId + (m.legacyCode ? ' &bull; ' + escapeHtml(m.legacyCode) : '') + '</span>'
+          + (m.postedPayments ? '<span class="imp-sub" style="color:#b45309;">' + m.postedPayments + ' payment(s) posted in the system</span>' : '') + '</td>'
+          + '<td>' + escapeHtml(m.propertyAddress || '—') + '</td>'
+          + '<td style="white-space:nowrap;">' + (m.balance != null ? escapeHtml(formatPHP(m.balance)) : '—') + '<span class="imp-sub">' + escapeHtml(String(m.asOf || '').slice(0, 7)) + '</span></td>'
+          + '<td style="white-space:nowrap;">' + (m.monthly != null ? escapeHtml(formatPHP(m.monthly)) : '—') + '</td>'
+          + '<td>' + (m.batchId ? '#' + m.batchId : '—') + '</td></tr>').join('')
+        + '</tbody></table></div>'
+        + '<div class="imp-sub" style="font-size:12px;margin-top:6px;"><strong>' + removeN + '</strong> of ' + list.length + ' will be taken out.</div>';
+    }
     // A skipped-row "Review / Edit" fix waiting for the clerk to re-pick the workbook.
     var impPendingFix = null;
 
@@ -7114,15 +7149,26 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         ['Collected ' + month + ' (' + pays + ' payment' + (pays === 1 ? '' : 's') + ')', formatPHP(collected)]
       ].concat(blocked.length
         ? [['Not imported — ' + blocked.length + ' row' + (blocked.length === 1 ? '' : 's') + ' (see red notes)', formatPHP(blockedDue)]]
-        : []).map(([k, v]) => '<div><small>' + escapeHtml(k) + '</small><strong>' + escapeHtml(v) + '</strong></div>').join('');
+        : []).concat((function () {
+          // Accounts the system holds that this file no longer lists.
+          const miss = Array.isArray(d.missing) ? d.missing : [];
+          if (!miss.length) return [];
+          const out = miss.filter(m => !impState.keepIds.has(m.contractId));
+          const kept = miss.length - out.length;
+          return [['Not in this file — ' + out.length + ' taken out' + (kept ? ', ' + kept + ' kept (adds to the system)' : ''),
+            formatPHP(out.reduce((s, m) => s + (m.balance || 0), 0))]];
+        })()).map(([k, v]) => '<div><small>' + escapeHtml(k) + '</small><strong>' + escapeHtml(v) + '</strong></div>').join('');
 
       const reconciled = document.getElementById('impReconciled').checked;
       const btn = document.getElementById('impCommitBtn');
-      btn.disabled = picked.length === 0 || impState.busy || !reconciled;
+      const removeN = impRemoveIds().length;
+      btn.disabled = (picked.length === 0 && removeN === 0) || impState.busy || !reconciled;
       btn.title = reconciled ? '' : 'Tick "These totals match my Excel" first';
-      btn.querySelector('span').textContent = !picked.length && sameCount
+      btn.querySelector('span').textContent = !picked.length && !removeN && sameCount
         ? 'Nothing changed'
-        : [newCount || !updCount ? 'Import ' + newCount + ' new' : '', updCount ? 'Update ' + updCount : ''].filter(Boolean).join(' • ');
+        : [newCount || (!updCount && !removeN) ? 'Import ' + newCount + ' new' : '', updCount ? 'Update ' + updCount : '',
+           removeN ? 'Take out ' + removeN : ''].filter(Boolean).join(' • ');
+      impRenderMissing();
     }
 
     // Any change to the selection invalidates the clerk's reconciliation.
@@ -7225,13 +7271,15 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       const overrides = impOverrides();
       const picked = d.rows.filter(r => overrides[r.n].include && !impUnchanged(r));
       const count = picked.length;
-      if (!count) return;
+      const removeMissing = impRemoveIds();
+      if (!count && !removeMissing.length) return;
       const updCount = picked.filter(impIsUpdate).length;
       const newCount = count - updCount;
       if (!document.getElementById('impReconciled').checked) { showToast('Tick "These totals match my Excel" first.', 'info'); return; }
       const msg = []
         .concat(newCount ? ['Import ' + newCount + ' new account(s) with opening balances as of ' + d.cutoff.label + '. They go to a batch "For Verification" — you can still edit them or undo the batch until you confirm it.'] : [])
         .concat(updCount ? ['Update ' + updCount + ' account(s) already in the system. The Excel replaces their AR balance, monthly and ' + d.cutoff.label + ' collection.'] : [])
+        .concat(removeMissing.length ? ['Take ' + removeMissing.length + ' account(s) that this file no longer lists out of the dashboard and reports. They are kept, not deleted — undoing this batch brings them back.'] : [])
         .join('\n\n');
       if (!(await ihcConfirm(msg, { title: newCount ? 'Import accounts' : 'Update accounts', okText: newCount ? 'Import' : 'Update' }))) return;
 
@@ -7241,7 +7289,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       try {
         const fileEl = document.getElementById('impFile');
         const fileName = fileEl.files && fileEl.files[0] ? fileEl.files[0].name : '';
-        const res = await impApi(Object.assign({}, impState.payload, { action: 'commit', overrides, reconciled: true, fileName }));
+        const res = await impApi(Object.assign({}, impState.payload, { action: 'commit', overrides, reconciled: true, fileName, removeMissing }));
         impSetStatus(res.message + ' ' + res.payments + ' payment(s) recorded.' + (res.incomplete ? ' ' + res.incomplete + ' still need contact details.' : ''));
         showToast(escapeHtml(res.message), 'success');
         impState.data = null;
@@ -7389,6 +7437,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         const accountsCell = b.fileRows != null
           ? '<strong>' + b.contracts + '</strong> of ' + b.fileRows + ' row(s)'
             + (b.alreadyRows ? '<span class="imp-sub">' + b.alreadyRows + ' already in the system' + (b.updated ? ' (' + b.updated + ' updated by this file)' : '') + '</span>' : '')
+            + (b.removed ? '<span class="imp-sub">' + b.removed + ' no longer in the file — taken out of the reports</span>' : '')
             + (skippedN ? '<span class="imp-sub"><button type="button" class="imp-link" data-act="skipped" data-id="' + b.batchId + '">' + skippedN + ' not imported — see why</button></span>'
               : '<span class="imp-sub" style="color:#065f46;">all rows imported</span>')
           : b.contracts + '<span class="imp-sub">row count not recorded (older batch)</span>';
@@ -7624,6 +7673,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         impState.payload = null;
         impState.rows = {};
         impState.filter = 'all';
+        impState.keepIds = new Set();
         const filterEl = document.getElementById('impFilter');
         if (filterEl) filterEl.value = 'all';
         impResetReconciled();
@@ -7679,6 +7729,21 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       });
 
       document.getElementById('impReconciled').addEventListener('change', impRenderSummary);
+
+      // Tick / untick accounts this file no longer lists (changes the totals,
+      // so the clerk has to re-check them against the Excel).
+      document.getElementById('impMissing').addEventListener('change', (e) => {
+        const d = impState.data;
+        if (!d || !Array.isArray(d.missing)) return;
+        if (e.target.id === 'impMissingAll') {
+          impState.keepIds = e.target.checked ? new Set() : new Set(d.missing.map(m => m.contractId));
+        } else if (e.target.classList.contains('imp-missing-cb')) {
+          const id = Number(e.target.dataset.id);
+          if (e.target.checked) impState.keepIds.delete(id); else impState.keepIds.add(id);
+        } else return;
+        impResetReconciled();
+        impRenderSummary();
+      });
 
       document.getElementById('impBody').addEventListener('click', (e) => {
         if (e.target.closest('button[data-act="recheck"]')) impRecheck();

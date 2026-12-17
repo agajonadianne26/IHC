@@ -118,9 +118,12 @@ function imp_key(string ...$parts): string {
  * match counts, so the flag imports a deliberate second listing but can never
  * re-create an account that is already in the system.
  */
-function imp_pick_existing(array $cands, array $officer, ?float $balance, bool $allowDup): ?int {
+function imp_pick_existing(array $cands, array $officer, ?float $balance, bool $allowDup, array $claimed = []): ?int {
     $exact = null; $sameOfficer = null; $any = null;
     foreach ($cands as $c) {
+        // An account an earlier row of this file already matched is not
+        // matched again: a buyer the Excel lists twice is two accounts.
+        if (isset($claimed[(int)$c['id']])) continue;
         $any = (int)$c['id'];
         if ((string)$c['officer'] !== (string)$officer['id']) continue;
         $sameOfficer = (int)$c['id'];
@@ -295,7 +298,8 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
     // is already in the system becomes an UPDATE (Excel wins) instead of an error.
     $existingInfo = [];
     foreach ($pdo->query('SELECT id, officer_id, is_legacy, opening_balance, opening_balance_as_of, monthly_amortization,
-                                 needs_monthly, start_date, account_status, account_remarks, account_class, email, cellphone_number, legacy_data
+                                 needs_monthly, start_date, account_status, account_remarks, account_class, account_class_source, email, cellphone_number, legacy_data,
+                                 removed_by_batch
                           FROM contracts WHERE is_legacy = 1') as $e) {
         $existingInfo[(int)$e['id']] = $e;
     }
@@ -333,6 +337,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
 
     $out = [];
     $seenKeys = [];
+    $claimed = []; // existing contract id => matched by an earlier row of this file
     $otherOfficers = []; // code => row count (consolidated workbooks hold every clerk)
     foreach ($rows as $r) {
         $n = (int)($r['n'] ?? 0);
@@ -552,7 +557,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             $seenKeys[$dupKey] = $n;
         }
         if ($legacyCode !== '' && isset($existingByCode[$legacyCode])) { $existingId = $existingByCode[$legacyCode]; $byLegacyCode = true; }
-        else $existingId = imp_pick_existing($existingByKey[imp_key($name, $propertyAddress)] ?? [], $officer, $balance, $allowDup);
+        else $existingId = imp_pick_existing($existingByKey[imp_key($name, $propertyAddress)] ?? [], $officer, $balance, $allowDup, $claimed);
         // Original row, nothing dropped.
         $raw = [];
         foreach ($cells as $i => $v) {
@@ -578,6 +583,9 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
             } else {
                 $mode = $exAsOf === $cutFirstDay ? 'same' : 'newer';
                 $changes = [];
+                // Taken out by an earlier upload whose Excel no longer listed it:
+                // this file lists it again, so it comes back (never "no change").
+                if (ihc_is_removed_contract($ex)) $changes[] = 'Back in this file — returns to the reports (was taken out by batch #' . (int)$ex['removed_by_batch'] . ').';
                 $peso = fn($v) => number_format((float)$v, 2);
                 $newBal = $balance !== null ? round($balance, 2) : 0.0;
                 $oldBal = round((float)$ex['opening_balance'], 2);
@@ -595,6 +603,8 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
                 $oldClass = strtoupper(trim((string)($ex['account_class'] ?? '')));
                 if ($accountClass !== '' && $accountClass !== $oldClass) {
                     $changes[] = 'Account status ' . ($oldClass !== '' ? $oldClass : 'unclassified') . ' → ' . $accountClass . '.';
+                } elseif ($accountClass === '' && $oldClass !== '' && (string)($ex['account_class_source'] ?? '') === 'import') {
+                    $changes[] = 'Account status ' . $oldClass . ' (set by an earlier import) → unclassified.';
                 }
                 // The Excel's collection for this month vs the imported one.
                 $inMonth = array_values(array_filter($importedPays[$existingId] ?? [], fn($p) => (string)$p['date_collected'] >= $cutFirstDay && substr((string)$p['date_collected'], 0, 10) <= $cutLastDay));
@@ -608,7 +618,13 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
                         ? 'Collected ' . $peso($oldPaid) . ' → ' . $peso($payment['amount']) . ' (' . $payment['date'] . ', ' . $payment['orNumber'] . ').'
                         : 'Collected ' . $peso($oldPaid) . ' → none (the Excel has no collection).';
                 }
-                $becomesNeeds = $errors && count($errors) === $soft && !$missingBalance && $missingMonthly;
+                // Same rule as $needsMonthly below: a "Duplicate of row" error is
+                // dropped there for a needs-monthly row (a buyer the Excel lists
+                // twice), so it must not count here either.
+                $errNeeds = ($missingMonthly && !$missingBalance && $name !== '' && !$byLegacyCode)
+                    ? array_filter($errors, fn($e) => !($dupInFile && str_starts_with($e, 'Duplicate of row ')))
+                    : $errors;
+                $becomesNeeds = $errNeeds && count($errNeeds) === $soft && !$missingBalance && $missingMonthly;
                 if ((int)$ex['needs_monthly'] !== ($becomesNeeds ? 1 : 0)) {
                     $changes[] = $becomesNeeds ? 'Becomes "Needs monthly".' : 'No longer "Needs monthly".';
                 }
@@ -660,6 +676,7 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         }
 
         $level = $errors ? 'error' : ($issues ? 'warn' : 'ok');
+        if ($existingId !== null) $claimed[(int)$existingId] = true;
         $out[] = [
             'n' => $n,
             'level' => $level,
@@ -711,7 +728,40 @@ function imp_analyze(PDO $pdo, array $officer, array $headers, array $rows, arra
         ];
     }
 
+    // This clerk's imported accounts that the file does NOT list (a newer
+    // workbook dropped them). Listed for the clerk, who chooses at commit which
+    // ones to take out of the reports; nothing happens to them otherwise.
+    // Accounts with a balance newer than this file are left alone, and a file
+    // with none of this clerk's rows lists nothing (wrong file, not "all gone").
+    $missing = [];
+    if ($out) {
+        $inFile = [];
+        foreach ($out as $r) if ($r['existingContractId']) $inFile[(int)$r['existingContractId']] = true;
+        $st = $pdo->prepare('SELECT id, client_name, property_address, legacy_code, opening_balance, opening_balance_as_of,
+                                    monthly_amortization, import_batch_id
+                             FROM contracts WHERE officer_id = ? AND is_legacy = 1 AND removed_by_batch IS NULL ORDER BY client_name, id');
+        $st->execute([(string)$officer['id']]);
+        foreach ($st->fetchAll() as $c) {
+            $cid = (int)$c['id'];
+            if (isset($inFile[$cid])) continue;
+            $asOf = $c['opening_balance_as_of'] ? substr((string)$c['opening_balance_as_of'], 0, 7) . '-01' : '';
+            if ($asOf !== '' && $asOf > $cutFirstDay) continue;
+            $missing[] = [
+                'contractId' => $cid,
+                'clientName' => (string)$c['client_name'],
+                'propertyAddress' => (string)$c['property_address'],
+                'legacyCode' => $c['legacy_code'],
+                'balance' => $c['opening_balance'] !== null ? (float)$c['opening_balance'] : null,
+                'asOf' => $c['opening_balance_as_of'],
+                'monthly' => $c['monthly_amortization'] !== null ? (float)$c['monthly_amortization'] : null,
+                'batchId' => $c['import_batch_id'] !== null ? (int)$c['import_batch_id'] : null,
+                'postedPayments' => (int)($postedCount[$cid] ?? 0),
+            ];
+        }
+    }
+
     return [
+        'missing' => $missing,
         'cutoff' => [
             'year' => $cutY,
             'month' => $cutM,
@@ -856,7 +906,8 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
                 installment_terms = ?, start_date = ?, needs_monthly = ?, legacy_data = ?, legacy_projection = ?,
                 account_status = ?, account_remarks = ?, email = ?, cellphone_number = ?, needs_completion = ?,
                 legacy_code = ?, buyer_code = ?, company = ?, branch = ?, financing_type = ?, receivable_status = ?,
-                collection_type = ?, sales_officer = ?, rs_date = ?, pdc = ?, bank_name = ?, annual_interest_rate = ?
+                collection_type = ?, sales_officer = ?, rs_date = ?, pdc = ?, bank_name = ?, annual_interest_rate = ?,
+                removed_by_batch = NULL
          WHERE id = ?'
     )->execute([
         $bal, $bal, $cutoff['asOf'], (float)$r['monthly'] <= 0.009 ? null : $r['monthly'],
@@ -877,6 +928,15 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
         )->execute([$r['accountClass'], $officerId, $cid]);
         imp_audit($pdo, 'account.status_set', $officerId, $officerName, [
             'contractId' => $cid, 'status' => $r['accountClass'], 'source' => 'import'
+        ]);
+    } elseif (empty($r['accountClass']) && (string)($c['account_class_source'] ?? '') === 'import' && (string)($c['account_class'] ?? '') !== '') {
+        // A status an earlier import set (e.g. Floating for a zero AR balance)
+        // follows the file: this Excel no longer implies it, so it is cleared.
+        // A status set by hand or by the REMARKS upload is never touched.
+        $pdo->prepare('UPDATE contracts SET account_class = NULL, account_class_source = NULL, account_class_at = NULL, account_class_by = NULL WHERE id = ?')
+            ->execute([$cid]);
+        imp_audit($pdo, 'account.status_set', $officerId, $officerName, [
+            'contractId' => $cid, 'status' => null, 'from' => $c['account_class'], 'source' => 'import'
         ]);
     }
 
@@ -991,7 +1051,8 @@ function imp_revert_update(PDO $pdo, array $u): bool {
              'start_date', 'needs_monthly', 'legacy_data', 'legacy_projection', 'account_status', 'account_remarks',
              'email', 'cellphone_number', 'needs_completion', 'legacy_code', 'buyer_code', 'company', 'branch',
              'financing_type', 'receivable_status', 'collection_type', 'sales_officer', 'rs_date', 'pdc',
-             'bank_name', 'annual_interest_rate'];
+             'bank_name', 'annual_interest_rate', 'removed_by_batch',
+             'account_class', 'account_class_source', 'account_class_at', 'account_class_by'];
     $set = []; $vals = [];
     foreach ($cols as $col) { if (array_key_exists($col, $before)) { $set[] = $col . ' = ?'; $vals[] = $before[$col]; } }
     if (!$set) return false;
@@ -1183,6 +1244,7 @@ try {
             'fileRows' => $b['file_rows'] !== null ? (int)$b['file_rows'] : null,
             'alreadyRows' => (int)($b['already_rows'] ?? 0),
             'updated' => (int)($b['updated_count'] ?? 0),
+            'removed' => (int)($b['removed_count'] ?? 0),
             'needsMonthly' => $needsByBatch[(int)$b['id']] ?? 0,
             'skipped' => $b['skipped_rows'] !== null ? (json_decode((string)$b['skipped_rows'], true) ?: []) : null,
         ], $st->fetchAll());
@@ -1504,6 +1566,7 @@ try {
             'cutoff' => $result['cutoff'],
             'summary' => $summary,
             'otherOfficers' => $result['otherOfficers'],
+            'missing' => $result['missing'],
             'rows' => $rowsOut,
         ]);
         exit;
@@ -1572,7 +1635,17 @@ try {
         echo json_encode(['success' => false, 'message' => 'Fix these rows first: ' . implode(' | ', array_slice($problems, 0, 8)) . (count($problems) > 8 ? ' …' : ''), 'problems' => $problems]);
         exit;
     }
-    if (!$toImport && !$toUpdate) imp_fail('No rows selected — every account in this file is already in the system with the same figures.');
+    // Accounts the file no longer lists that the clerk ticked to take out —
+    // only ids the analysis itself found missing are honoured.
+    $missingById = [];
+    foreach ($result['missing'] as $m) $missingById[(int)$m['contractId']] = $m;
+    $toRemove = [];
+    foreach ((array)($data['removeMissing'] ?? []) as $id) {
+        $id = (int)$id;
+        if (isset($missingById[$id])) $toRemove[$id] = $missingById[$id];
+    }
+    $toRemove = array_values($toRemove);
+    if (!$toImport && !$toUpdate && !$toRemove) imp_fail('No rows selected — every account in this file is already in the system with the same figures.');
     if (($data['reconciled'] ?? false) !== true) {
         imp_fail('Check the totals against your Excel and tick "These totals match my Excel" before importing.');
     }
@@ -1629,6 +1702,36 @@ try {
             $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, (string)$officer['full_name'], $fileName, $batchId);
             $updated[] = $res;
             if ($res['paymentAdded']) $updatePayments++;
+        }
+
+        // Accounts this file no longer lists (ticked by the clerk): KEPT, but
+        // marked as taken out by THIS batch so the dashboards and reports stop
+        // counting them. The before-row goes into import_batch_updates, so
+        // undoing this batch brings them back and a later-batch check covers them.
+        $removed = [];
+        foreach ($toRemove as $m) {
+            $cid = (int)$m['contractId'];
+            $st = $pdo->prepare('SELECT * FROM contracts WHERE id = ? FOR UPDATE');
+            $st->execute([$cid]);
+            $c = $st->fetch();
+            if (!$c || (string)$c['officer_id'] !== $officerId || (int)$c['is_legacy'] !== 1 || ihc_is_removed_contract($c)) continue;
+            $pdo->prepare(
+                'INSERT INTO import_batch_updates (batch_id, contract_id, before_json, removed_payments_json, removed_allocations_json,
+                                                   added_payment_id, marker_payment_ids, snapshot_id)
+                 VALUES (?,?,?,?,?,?,?,?)'
+            )->execute([$batchId, $cid, json_encode($c, JSON_UNESCAPED_UNICODE), '[]', '[]', null, '[]', null]);
+            $pdo->prepare('UPDATE contracts SET removed_by_batch = ? WHERE id = ?')->execute([$batchId, $cid]);
+            $removed[] = ['contractId' => $cid, 'clientName' => $c['client_name'], 'property' => $c['property_address'],
+                          'balance' => $c['opening_balance'] !== null ? (float)$c['opening_balance'] : null];
+        }
+        if ($removed) {
+            try {
+                $pdo->prepare(
+                    'INSERT INTO audit_logs (action, contract_id, from_status, to_status, actor_id, actor_name, details)
+                     VALUES (?,?,?,?,?,?,?)'
+                )->execute(['contracts.import_removed', null, null, null, $officerId, (string)$officer['full_name'],
+                    json_encode(['batchId' => $batchId, 'cutoff' => $result['cutoff']['label'], 'file' => $fileName, 'accounts' => $removed], JSON_UNESCAPED_UNICODE)]);
+            } catch (Throwable $e) { /* audit is best-effort */ }
         }
         if ($updated) {
             try {
@@ -1724,14 +1827,14 @@ try {
         $pdo->prepare(
             'UPDATE import_batches SET contracts_count = ?, payments_count = ?, total_balance = ?, total_collected = ?,
                     unit_ids_created = ?, unit_links = ?, file_rows = ?, skipped_rows = ?, already_rows = ?, updated_count = ?,
-                    already_balance = ?, already_collected = ?, already_payments = ? WHERE id = ?'
+                    already_balance = ?, already_collected = ?, already_payments = ?, removed_count = ? WHERE id = ?'
         )->execute([
             // Totals = this whole file (new + already-in accounts), so the batch
             // row matches its Excel; contracts_count stays the NEW accounts.
             $imported, $paymentsAdded + $alreadyPays, round($totalBalance + $alreadyBal, 2), round($totalCollected + $alreadyCol, 2),
             json_encode($createdUnitIds), json_encode((object)$unitLinks),
             count($result['rows']), json_encode($skipped, JSON_UNESCAPED_UNICODE), $alreadyIn, count($updated),
-            round($alreadyBal, 2), round($alreadyCol, 2), $alreadyPays, $batchId,
+            round($alreadyBal, 2), round($alreadyCol, 2), $alreadyPays, count($removed), $batchId,
         ]);
 
         // Safety net — re-read what was just written and refuse the whole
@@ -1775,10 +1878,12 @@ try {
         'success' => true,
         'message' => 'Batch #' . $batchId . ': ' . $imported . ' new account' . ($imported === 1 ? '' : 's') . ' imported'
             . ($updated ? ', ' . count($updated) . ' existing account' . (count($updated) === 1 ? '' : 's') . ' updated' : '')
+            . ($removed ? ', ' . count($removed) . ' account' . (count($removed) === 1 ? '' : 's') . ' no longer in the file taken out of the reports' : '')
             . ' — review and confirm it below.',
         'batchId' => $batchId,
         'imported' => $imported,
         'updated' => count($updated),
+        'removed' => count($removed),
         'payments' => $paymentsAdded + $updatePayments,
         'incomplete' => $incomplete,
         'unitsCreated' => $unitsCreated,

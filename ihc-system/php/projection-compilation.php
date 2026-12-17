@@ -83,7 +83,7 @@ function pc_generate(int $year, string $officerId): array {
     $pdo = ihc_pdo();
     ihc_ensure_legacy_contract_columns($pdo);
     $sql = 'SELECT id, legacy_code, client_name, legacy_projection
-            FROM contracts WHERE is_legacy = 1';
+            FROM contracts WHERE is_legacy = 1 AND removed_by_batch IS NULL';
     $params = [];
     if ($officerId !== '') {
         $sql .= ' AND officer_id = ?';

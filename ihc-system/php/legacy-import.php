@@ -53,6 +53,10 @@ function ihc_ensure_legacy_contract_columns(PDO $pdo): void {
         // The Excel's month-by-month projection {"2026-11": 10420.22, ...};
         // the "Expected (Excel)" figure in Dues & Performance sums these.
         'legacy_projection'     => 'LONGTEXT NULL',
+        // Set when a later upload's Excel no longer lists this account and the
+        // clerk chose to take it out: the account is KEPT (never deleted) but
+        // left out of the dashboards/reports. Undoing that batch clears it.
+        'removed_by_batch'      => 'INT NULL',
     ];
     foreach ($add as $name => $def) {
         if (!isset($cols[$name])) $pdo->exec('ALTER TABLE contracts ADD COLUMN `' . $name . '` ' . $def);
@@ -157,6 +161,8 @@ function ihc_ensure_import_batches(PDO $pdo): void {
     if (!isset($cols['already_balance'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN already_balance DECIMAL(15,2) NOT NULL DEFAULT 0');
     if (!isset($cols['already_collected'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN already_collected DECIMAL(15,2) NOT NULL DEFAULT 0');
     if (!isset($cols['already_payments'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN already_payments INT NOT NULL DEFAULT 0');
+    // Accounts this batch took out because its Excel no longer lists them.
+    if (!isset($cols['removed_count'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN removed_count INT NOT NULL DEFAULT 0');
     // One row per existing account a batch updated: what it looked like before,
     // so undoing THAT batch restores it and never touches another batch's work.
     $pdo->exec(
@@ -215,6 +221,23 @@ function ihc_ensure_month_snapshots(PDO $pdo): void {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci"
     );
     $done = true;
+}
+
+/** True when an import took this contract row out of the system's figures
+ *  (a newer Excel no longer lists it). Safe before the column exists. */
+function ihc_is_removed_contract(array $c): bool {
+    return isset($c['removed_by_batch']) && $c['removed_by_batch'] !== null && $c['removed_by_batch'] !== '';
+}
+
+/** Contract ids taken out by a later import (see removed_by_batch). Never throws. */
+function ihc_removed_contract_ids(PDO $pdo): array {
+    try {
+        $ids = [];
+        foreach ($pdo->query('SELECT id FROM contracts WHERE removed_by_batch IS NOT NULL') as $r) $ids[(int)$r['id']] = true;
+        return $ids;
+    } catch (Throwable $e) {
+        return []; // column not created yet → nothing removed
+    }
 }
 
 /** Contract ids whose import batch is still awaiting the clerk's

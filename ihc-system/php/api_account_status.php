@@ -299,7 +299,7 @@ try {
     $officerId = (string)$officer['id'];
 
     if ($action === 'counts') {
-        $st = $pdo->prepare("SELECT COALESCE(NULLIF(account_class, ''), 'REVIEW') cls, COUNT(*) n FROM contracts WHERE officer_id = ? GROUP BY cls");
+        $st = $pdo->prepare("SELECT COALESCE(NULLIF(account_class, ''), 'REVIEW') cls, COUNT(*) n FROM contracts WHERE officer_id = ? AND removed_by_batch IS NULL GROUP BY cls");
         $st->execute([$officerId]);
         $counts = ['ONGOING' => 0, 'FINISHED' => 0, 'CANCELLED' => 0, 'REVIEW' => 0];
         foreach ($st->fetchAll() as $r) {
@@ -313,7 +313,7 @@ try {
     if ($action === 'list') {
         $status = strtoupper(trim((string)($data['status'] ?? '')));
         if (!in_array($status, ['ONGOING', 'FINISHED', 'CANCELLED', 'REVIEW'], true)) as_fail('Unknown status.');
-        $sql = 'SELECT * FROM contracts WHERE officer_id = ? AND ' .
+        $sql = 'SELECT * FROM contracts WHERE officer_id = ? AND removed_by_batch IS NULL AND ' .
             ($status === 'REVIEW'
                 ? "(account_class IS NULL OR account_class NOT IN ('ONGOING','FINISHED','CANCELLED'))"
                 : 'account_class = ?') .
