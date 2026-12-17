@@ -90,8 +90,9 @@
   .dues-pager button:disabled { opacity:.4; cursor:not-allowed; }
   @media (max-width: 720px) { .dues-bar .grow { min-width:100%; } }
   /* ---- "Still unpaid" card -> accounts modal ---- */
-  .dues-kpi[data-card] { cursor:pointer; transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
-  .dues-kpi[data-card]:hover { transform:translateY(-2px); border-color:#fcd34d; box-shadow:0 8px 20px rgba(15,23,42,.10); }
+    .dues-kpi { transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+  .dues-kpi[data-card] { cursor:pointer; }
+    .dues-kpi:hover { transform:translateY(-2px); border-color:#fcd34d; box-shadow:0 8px 20px rgba(15,23,42,.10); }
   .dues-kpi[data-card]:focus-visible { outline:2px solid #f59e0b; outline-offset:2px; }
   .dues-kpi .dues-kpi-more { align-self:flex-start; display:inline-flex; align-items:center; gap:3px; margin-top:auto; padding-top:8px; font-size:10.5px; font-weight:700; color:#0f172a; opacity:.68; transition:opacity .18s ease; }
   .dues-kpi[data-card]:hover .dues-kpi-more { opacity:1; }
@@ -178,7 +179,7 @@
   html[data-theme="dark"] .dues-kpi .dues-kpi-count { background:var(--bg-input, #111a31); border-color:var(--border, #2d3858); color:var(--text-secondary, #aab3c8); }
   html[data-theme="dark"] .dues-kpi .dues-kpi-count b { color:var(--text-primary, #f5f0e1); }
   html[data-theme="dark"] .dues-kpi .meter { background:var(--border-light, #232d4a); }
-  html[data-theme="dark"] .dues-kpi[data-card]:hover { border-color:var(--accent-blue, #d4af37); box-shadow:0 10px 24px rgba(0,0,0,.35); }
+  html[data-theme="dark"] .dues-kpi:hover { border-color:var(--accent-blue, #d4af37); box-shadow:0 10px 24px rgba(0,0,0,.35); }
   html[data-theme="dark"] .dues-note { background:rgba(244,63,94,.12); border-color:rgba(244,63,94,.35); color:#fda4af; }
   html[data-theme="dark"] .dues-scope { background:var(--bg-input, #111a31); border-color:var(--border, #2d3858); color:var(--text-secondary, #aab3c8); }
   html[data-theme="dark"] .dues-table th { background:var(--bg-input, #111a31); color:var(--text-secondary, #aab3c8); border-bottom-color:var(--border, #2d3858); }
@@ -785,7 +786,7 @@ const state = {
           '</div>' +
         '</div>' +
         '<div class="dues-bar">' +
-          '<input type="month" data-el="month" aria-label="Filter by month" title="Select month">' +
+          
           '<input type="date" data-el="date" aria-label="Filter by date" title="Select exact date">' +
   (o.showClerks ? '<select data-el="officer" aria-label="Clerk"><option value="">All clerks</option></select>' : '') +
           '<select data-el="phase" aria-label="Property phase"><option value="">All phases</option></select>' +
@@ -807,7 +808,7 @@ const state = {
     const cols = o.showClerks ? 8 : 7;
     // The toolbar opens on the current month, so the picker and the period
     // select agree from the first paint.
-    $('month').value = state.month;
+   $('date').value = '';
     $('date').value = '';
 
     // ---- Period select helpers ----------------------------------------
@@ -1085,21 +1086,7 @@ if (state.q) qs.set('q', state.q);
       downloadCsv('dues' + who + '_' + d.period.from + '_to_' + d.period.to + (inc ? '_incl-overdue' : '') + '.csv', L);
     }
 
-   // Month filter — picks WHICH month "This month" means.
-$('month').addEventListener('change', (e) => {
-    if (!e.target.value) return;
-    state.month = e.target.value;
-    state.selectedDate = '';
-    state.from = '';
-    state.to = '';
-    state.period = 'month';
-    state.preDateOption = 'month';
-    $('date').value = '';
-    dropOption('date');
-    $('reportYear').value = 'month';
-    state.page = 1;
-    refresh();
-});
+   
 
 // Exact date filter — a single day as the report period. Clearing it
 // returns to whatever was selected before (this week / month / a year).
@@ -1116,17 +1103,12 @@ $('date').addEventListener('change', (e) => {
         $('reportYear').value = back;
         state.from = '';
         state.to = '';
-        if (back === 'week') {
-            state.period = 'week';
-            $('month').value = '';
-        } else if (back === 'month') {
-            state.period = 'month';
-            $('month').value = state.month;
+        if (back === 'week' || back === 'month') {
+            state.period = back;
         } else {
             state.period = 'custom';
             state.from = back + '-01-01';
             state.to = back + '-12-31';
-            $('month').value = '';
         }
     }
     state.page = 1;
@@ -1150,18 +1132,13 @@ $('reportYear').addEventListener('change', (e) => {
   state.to = '';
   $('date').value = '';
   dropOption('date');
-  if (value !== 'date') state.preDateOption = value;
-  if (value === 'week') {
-    state.period = 'week';
-    $('month').value = '';
-  } else if (value === 'month') {
-    state.period = 'month';
-    $('month').value = state.month;
+  state.preDateOption = value;
+  if (value === 'week' || value === 'month') {
+    state.period = value;
   } else if (/^(2024|2025|2026|2027)$/.test(value)) {
     state.period = 'custom';
     state.from = value + '-01-01';
     state.to = value + '-12-31';
-    $('month').value = '';
   } else {
     return;
   }
