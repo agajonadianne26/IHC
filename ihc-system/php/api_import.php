@@ -846,16 +846,27 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
     $bal = $r['openingBalance'] !== null ? max(0.0, (float)$r['openingBalance']) : 0.0;
     $email = (string)($r['email'] ?? '');
     $phone = (string)($r['phone'] ?? '');
+    // Every Excel-sourced column the first import wrote is rewritten from this
+    // file too (buyers code, For Collection, PDC, sales officer, financing…),
+    // so the account shows the latest workbook, not a mix of old and new files.
+    // The Excel code is only set when this file has one (it is a match key).
+    $cut = fn($v, int $len) => ($v !== null && $v !== '') ? mb_substr((string)$v, 0, $len) : null;
     $pdo->prepare(
         'UPDATE contracts SET total_contract_price = ?, opening_balance = ?, opening_balance_as_of = ?, monthly_amortization = ?,
                 installment_terms = ?, start_date = ?, needs_monthly = ?, legacy_data = ?, legacy_projection = ?,
-                account_status = ?, account_remarks = ?, email = ?, cellphone_number = ?, needs_completion = ?
+                account_status = ?, account_remarks = ?, email = ?, cellphone_number = ?, needs_completion = ?,
+                legacy_code = ?, buyer_code = ?, company = ?, branch = ?, financing_type = ?, receivable_status = ?,
+                collection_type = ?, sales_officer = ?, rs_date = ?, pdc = ?, bank_name = ?, annual_interest_rate = ?
          WHERE id = ?'
     )->execute([
         $bal, $bal, $cutoff['asOf'], (float)$r['monthly'] <= 0.009 ? null : $r['monthly'],
         $nm ? 1 : max(1, (int)$r['terms']), $r['startDate'], $nm ? 1 : 0,
         json_encode($r['raw'], JSON_UNESCAPED_UNICODE), json_encode($r['projection'] ?: new stdClass()),
         $r['status'], $r['remarks'], $email, $phone, ($email === '' || $phone === '') ? 1 : 0,
+        (string)$r['legacyCode'] !== '' ? $r['legacyCode'] : $c['legacy_code'],
+        $cut($r['buyerCode'], 30), $cut($r['company'], 20), $cut($r['branch'], 60), $cut($r['financing'], 60),
+        $cut($r['receivableStatus'], 60), $cut($r['collectionType'], 60), $cut($r['salesOfficer'], 100),
+        $r['rsDate'], $cut($r['pdc'], 20), $r['bank'], $r['annualRate'],
         $cid,
     ]);
 
@@ -972,7 +983,9 @@ function imp_revert_update(PDO $pdo, array $u): bool {
     // The columns imp_apply_update() writes, back to their earlier values.
     $cols = ['total_contract_price', 'opening_balance', 'opening_balance_as_of', 'monthly_amortization', 'installment_terms',
              'start_date', 'needs_monthly', 'legacy_data', 'legacy_projection', 'account_status', 'account_remarks',
-             'email', 'cellphone_number', 'needs_completion'];
+             'email', 'cellphone_number', 'needs_completion', 'legacy_code', 'buyer_code', 'company', 'branch',
+             'financing_type', 'receivable_status', 'collection_type', 'sales_officer', 'rs_date', 'pdc',
+             'bank_name', 'annual_interest_rate'];
     $set = []; $vals = [];
     foreach ($cols as $col) { if (array_key_exists($col, $before)) { $set[] = $col . ' = ?'; $vals[] = $before[$col]; } }
     if (!$set) return false;
