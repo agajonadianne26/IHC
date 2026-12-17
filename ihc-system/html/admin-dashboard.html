@@ -117,6 +117,13 @@
     .row-status.warn .dot { background: var(--accent-amber); }
     .row-status.danger { background: var(--accent-rose-bg); color: #9f1239; }
     .row-status.danger .dot { background: var(--accent-rose); }
+    /* Account lifecycle badge (contracts.account_class) — shown beside the
+       account code on the Clients page. Active = ONGOING; anything not
+       classified lands on "For review", never on Active. */
+    .row-status.active { background: rgba(59,130,246,0.14); color: #1d4ed8; }
+    .row-status.active .dot { background: var(--accent-blue); }
+    .row-status.cancelled { background: rgba(100,116,139,0.14); color: #475569; }
+    .row-status.cancelled .dot { background: var(--accent-slate); }
 
     .subhead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; }
     .subhead h2 { font-size: 15px; font-weight: 700; }
@@ -1586,6 +1593,8 @@
     html[data-theme="dark"] .row-status.danger,
     html[data-theme="dark"] .status-badge.overdue,
     html[data-theme="dark"] .notif-badge.failed { color: #fda4af; }
+    html[data-theme="dark"] .row-status.active { color: #93c5fd; }
+    html[data-theme="dark"] .row-status.cancelled { color: #cbd5e1; }
 
     /* Scrollbars */
     html[data-theme="dark"] .table-scroll { scrollbar-color: #475569 #0d1526; }
@@ -4839,6 +4848,20 @@ function applyCashFlow(cf) {
       return list;
     }
 
+    // Account lifecycle badge — contracts.account_class (set only by the
+    // clerk's Update Account Status upload / manual review, never by payments).
+    const ACCOUNT_CLASS_BADGE = {
+      ONGOING:   { label: 'Active',     cls: 'active' },
+      FINISHED:  { label: 'Fully Paid', cls: 'ok' },
+      CANCELLED: { label: 'Cancelled',  cls: 'cancelled' }
+    };
+    function accountClassBadge(raw){
+      const badge = ACCOUNT_CLASS_BADGE[String(raw || '').toUpperCase().trim()];
+      const label = badge ? badge.label : 'For review';
+      const cls = badge ? badge.cls : 'warn';
+      return '<span class="row-status '+cls+'"><span class="dot"></span>'+label+'</span>';
+    }
+
     function clientRowHTML(c){
       const cls = STATUS_CLASS[c.status] || 'ok';
       const label = STATUS_LABEL[c.status] || c.status;
@@ -4850,7 +4873,7 @@ function applyCashFlow(cf) {
       return '<tr>'
         + '<td><strong>'+teamEsc(c.name)+'</strong><br><span style="font-size:10px;color:var(--text-muted);">'+teamEsc(c.email)+'</span></td>'
         + '<td style="font-size:11px;">'+prop+'</td>'
-        + '<td style="font-size:11px;">'+teamEsc(c.accountCode)+'</td>'
+        + '<td style="font-size:11px;">'+teamEsc(c.accountCode)+'<br>'+accountClassBadge(c.accountClass)+'</td>'
         + '<td>'+owner+'</td>'
         + '<td style="white-space:nowrap;">'+formatPHP(c.totalPrice)+'</td>'
         + '<td style="white-space:nowrap;">'+formatPHP(c.paid)+'</td>'

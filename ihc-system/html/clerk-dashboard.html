@@ -214,6 +214,13 @@
     .row-status.warn .dot { background: var(--accent-amber); }
     .row-status.danger { background: var(--accent-rose-bg); color: #9f1239; }
     .row-status.danger .dot { background: var(--accent-rose); }
+    /* Account lifecycle badge (contracts.account_class) — beside the account
+       code on the Clients list. Active = ONGOING only; unclassified accounts
+       show "For review". */
+    .row-status.active { background: rgba(59,130,246,0.14); color: #1d4ed8; }
+    .row-status.active .dot { background: var(--accent-blue); }
+    .row-status.cancelled { background: rgba(100,116,139,0.14); color: #475569; }
+    .row-status.cancelled .dot { background: var(--accent-slate, #94a3b8); }
 
     .subhead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; }
     .subhead h2 { font-size: 15px; font-weight: 700; }
@@ -2230,6 +2237,8 @@
     html[data-theme="dark"] .row-status.danger,
     html[data-theme="dark"] .status-badge.overdue,
     html[data-theme="dark"] .notif-badge.failed { color: #fda4af; }
+    html[data-theme="dark"] .row-status.active { color: #93c5fd; }
+    html[data-theme="dark"] .row-status.cancelled { color: #cbd5e1; }
 
     /* Scrollbars */
     html[data-theme="dark"] .table-scroll { scrollbar-color: #475569 #0d1526; }
@@ -4030,6 +4039,20 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       if (n === 'pending') return 'Pending';
       return 'Failed';
     };
+
+    // Account lifecycle badge from contracts.account_class (set only by the
+    // Update Account Status upload or a manual review decision — never by
+    // payment completion). Blank/unrecognised → "For review", never Active.
+    const ACCOUNT_CLASS_BADGE = {
+      ONGOING:   { label: 'Active',     cls: 'active' },
+      FINISHED:  { label: 'Fully Paid', cls: 'ok' },
+      CANCELLED: { label: 'Cancelled',  cls: 'cancelled' }
+    };
+    const accountClassBadge = (raw) => {
+      const badge = ACCOUNT_CLASS_BADGE[String(raw || '').toUpperCase().trim()];
+      return '<span class="row-status ' + (badge ? badge.cls : 'warn') + '"><span class="dot"></span>'
+        + (badge ? badge.label : 'For review') + '</span>';
+    };
     const balanceChipMarkup = (row) => {
       if (row.outstanding == null) {
     const text = row.balanceError ? '\u2014' : 'Loading\u2026';
@@ -4221,7 +4244,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         return `
           <tr>
             <td><div class="client-cell"><strong>${escapeHtml(row.client)}</strong><small>${escapeHtml(row.property)}</small></div></td>
-            <td><span class="contract-id">${escapeHtml(row.id)}</span></td>
+            <td><span class="contract-id">${escapeHtml(row.id)}</span><br>${accountClassBadge(row.accountClass)}</td>
             <td style="font-size:12px;">${row.paymentType}</td>
             <td><span class="amount-due" style="color:#065f46;">${row.outstanding != null ? formatPHP(row.outstanding) : '\u2014'}</span></td>
             <td><span class="amount-due">${formatPHP(row.amount)}</span></td>
@@ -4355,6 +4378,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         phone: c.phone,
         contractId: c.contractId,
         accountCode: c.accountCode,
+        accountClass: c.accountClass || '',
         createdAt: c.createdAt
       };
     };

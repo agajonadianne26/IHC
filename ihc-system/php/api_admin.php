@@ -77,6 +77,12 @@ soa_ensure_schema($pdo);
 require_once __DIR__ . '/legacy-import.php';
 try { ihc_ensure_officer_code($pdo); } catch (Throwable $e) { /* keep serving */ }
 
+// contracts.account_class is the source of truth for the account badge shown
+// on the Clients page (Active / Fully Paid / Cancelled / For review). Self-heal
+// it here so `SELECT c.*` below actually returns the column — read only, the
+// status itself is never written by this endpoint.
+try { ihc_ensure_account_class($pdo); } catch (Throwable $e) { /* keep serving */ }
+
 try {
     $action = isset($_GET['action']) ? (string)$_GET['action'] : 'overview';
     $rawInput = file_get_contents('php://input') ?: '';
@@ -210,6 +216,10 @@ try {
                 'nextAmount'     => $next ? (float)$next['amount'] : 0.0,
                 'nextType'       => $next ? (string)$next['kind'] : (!empty($schedule['onHold']) ? 'needs_monthly' : 'settled'),
                 'status'         => $status,
+                // Account lifecycle class from contracts.account_class — the
+                // badge on the Clients page. Blank/null = never classified
+                // (rendered as "For review", never as Active).
+                'accountClass'   => strtoupper(trim((string)($c['account_class'] ?? ''))),
                 'officerId'      => trim((string)($c['officer_id'] ?? '')),
             ];
         };
