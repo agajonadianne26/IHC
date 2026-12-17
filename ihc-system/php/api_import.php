@@ -807,14 +807,14 @@ function imp_post_import_activity(PDO $pdo, array $ids): array {
 /** Keep an account's previous workbook month in legacy_month_snapshots before
  *  its balance moves to a newer month, so Dues for that month stays equal to
  *  the Excel. Collected stays 0 here: that month's cash is still in payments. */
-function imp_snapshot_previous_month(PDO $pdo, array $c, string $officerId): void {
+function imp_snapshot_previous_month(PDO $pdo, array $c, string $officerId): ?int {
     // (The table is created by the caller BEFORE its transaction: DDL would
     // silently commit it in MySQL.)
     $first = substr((string)$c['opening_balance_as_of'], 0, 7) . '-01';
     $month = substr($first, 0, 7);
     $st = $pdo->prepare('SELECT COUNT(*) FROM legacy_month_snapshots WHERE officer_id = ? AND month = ? AND contract_id = ?');
     $st->execute([$officerId, $month, (int)$c['id']]);
-    if ((int)$st->fetchColumn() > 0) return;
+    if ((int)$st->fetchColumn() > 0) return null;
     $L = json_decode((string)($c['legacy_data'] ?? ''), true) ?: [];
     $n = fn($x) => is_numeric($x = preg_replace('/[^0-9.\-]/', '', (string)$x)) ? (float)$x : 0.0;
     $label = 'ACTUAL DUE ' . strtoupper(date('F', strtotime($first)));
@@ -833,12 +833,17 @@ function imp_snapshot_previous_month(PDO $pdo, array $c, string $officerId): voi
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,NULL,?,NULL)')
         ->execute([$officerId, $month, (int)$c['id'], $c['legacy_code'] ?: null, (string)$c['client_name'], $c['property_address'],
                    $c['account_status'], (float)$c['opening_balance'], $due, $arr, $tot, $dueDate, 'kept when re-imported']);
+    return (int)$pdo->lastInsertId();
 }
 
 /** Apply a re-upload to an account that is already in the system (Excel wins):
  *  balance, monthly, terms, first due, Excel details and the month's collection.
- *  Runs inside the caller's transaction; returns the before/after for the audit. */
-function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, string $fileLabel): array {
+ *  Runs inside the caller's transaction. Everything it changes is recorded in
+ *  import_batch_updates under the CURRENT batch ($batchId), so undoing that
+ *  batch restores the account exactly. The account keeps belonging to the batch
+ *  that created it, and that older batch's totals are NOT recomputed: each
+ *  batch's figures stay those of its own file. Returns the before/after for the audit. */
+function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, string $fileLabel, int $batchId): array {
     $u = $r['update'];
     $cid = (int)$u['contractId'];
     $st = $pdo->prepare('SELECT * FROM contracts WHERE id = ? FOR UPDATE');
@@ -853,8 +858,13 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
         throw new RuntimeException('CON-' . $cid . ' got a payment posted in the system while you were importing. Nothing was saved — upload the file again.');
     }
 
+    $markerIds = [];      // imported payments given an 'opening_balance' marker here
+    $snapshotId = null;   // legacy_month_snapshots row written here
+    $removedPays = [];    // imported payments this upload replaces (restored on undo)
+    $removedAllocs = [];
+    $addedPaymentId = null;
     if ($u['mode'] === 'newer') {
-        imp_snapshot_previous_month($pdo, $c, $officerId);
+        $snapshotId = imp_snapshot_previous_month($pdo, $c, $officerId);
         // The new AR balance already reflects the earlier imported collections:
         // keep them as cash history but stop them reducing the new schedule.
         $alloc = $pdo->prepare(
@@ -864,7 +874,7 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
         foreach (imp_imported_payments($pdo, $cid) as $p) {
             $has = $pdo->prepare('SELECT COUNT(*) FROM payment_allocations WHERE payment_id = ?');
             $has->execute([(int)$p['id']]);
-            if ((int)$has->fetchColumn() === 0) $alloc->execute([(int)$p['id'], $cid]);
+            if ((int)$has->fetchColumn() === 0) { $alloc->execute([(int)$p['id'], $cid]); $markerIds[] = (int)$p['id']; }
         }
     }
 
@@ -890,6 +900,12 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
         $ids = array_map('intval', $u['replacePaymentIds'] ?? []);
         if ($ids) {
             $ph = implode(',', array_fill(0, count($ids), '?'));
+            $sp = $pdo->prepare("SELECT * FROM payments WHERE id IN ($ph) AND payment_method = 'Imported (Excel)'");
+            $sp->execute($ids);
+            $removedPays = $sp->fetchAll();
+            $sa = $pdo->prepare("SELECT * FROM payment_allocations WHERE payment_id IN ($ph)");
+            $sa->execute($ids);
+            $removedAllocs = $sa->fetchAll();
             $pdo->prepare("DELETE FROM payment_allocations WHERE payment_id IN ($ph)")->execute($ids);
             $pdo->prepare("DELETE FROM payments WHERE id IN ($ph) AND payment_method = 'Imported (Excel)'")->execute($ids);
         }
@@ -907,9 +923,19 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
                 $p['orNumber'] !== 'FOR OR' ? $p['orNumber'] : null,
             ]);
             $paymentAdded = true;
+            $addedPaymentId = (int)$pdo->lastInsertId();
         }
     }
-    if (!empty($c['import_batch_id'])) imp_refresh_batch_totals($pdo, (int)$c['import_batch_id']);
+
+    $pdo->prepare(
+        'INSERT INTO import_batch_updates (batch_id, contract_id, before_json, removed_payments_json, removed_allocations_json,
+                                           added_payment_id, marker_payment_ids, snapshot_id)
+         VALUES (?,?,?,?,?,?,?,?)'
+    )->execute([
+        $batchId, $cid, json_encode($c, JSON_UNESCAPED_UNICODE),
+        json_encode($removedPays, JSON_UNESCAPED_UNICODE), json_encode($removedAllocs, JSON_UNESCAPED_UNICODE),
+        $addedPaymentId, json_encode($markerIds), $snapshotId,
+    ]);
 
     return [
         'contractId' => $cid,
@@ -935,6 +961,50 @@ function imp_refresh_batch_totals(PDO $pdo, int $batchId): void {
     }
     $pdo->prepare('UPDATE import_batches SET contracts_count = ?, payments_count = ?, total_balance = ?, total_collected = ? WHERE id = ?')
         ->execute([$count, $payments, round($balance, 2), round($collected, 2), $batchId]);
+}
+
+/** Undo one import_batch_updates row: put the account back exactly as it was
+ *  before that upload (columns, imported payments, allocations, month snapshot).
+ *  Runs inside the caller's transaction. */
+function imp_revert_update(PDO $pdo, array $u): bool {
+    $cid = (int)$u['contract_id'];
+    $before = json_decode((string)$u['before_json'], true);
+    if (!is_array($before)) return false;
+    // Payment the upload added, and its allocations.
+    if (!empty($u['added_payment_id'])) {
+        $pid = (int)$u['added_payment_id'];
+        $pdo->prepare('DELETE FROM payment_allocations WHERE payment_id = ?')->execute([$pid]);
+        $pdo->prepare("DELETE FROM payments WHERE id = ? AND payment_method = 'Imported (Excel)'")->execute([$pid]);
+    }
+    // 'opening_balance' markers the upload put on older imported payments.
+    $markers = json_decode((string)($u['marker_payment_ids'] ?? '[]'), true) ?: [];
+    if ($markers) {
+        $ph = implode(',', array_fill(0, count($markers), '?'));
+        $pdo->prepare("DELETE FROM payment_allocations WHERE installment_kind = 'opening_balance' AND payment_id IN ($ph)")
+            ->execute(array_map('intval', $markers));
+    }
+    if (!empty($u['snapshot_id'])) {
+        $pdo->prepare('DELETE FROM legacy_month_snapshots WHERE id = ?')->execute([(int)$u['snapshot_id']]);
+    }
+    // Imported payments the upload replaced come back with their original ids.
+    $insertRow = function (string $table, array $row) use ($pdo): void {
+        if (!$row) return;
+        $cols = array_keys($row);
+        $sql = 'INSERT IGNORE INTO `' . $table . '` (`' . implode('`,`', $cols) . '`) VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')';
+        $pdo->prepare($sql)->execute(array_values($row));
+    };
+    foreach (json_decode((string)($u['removed_payments_json'] ?? '[]'), true) ?: [] as $p) $insertRow('payments', $p);
+    foreach (json_decode((string)($u['removed_allocations_json'] ?? '[]'), true) ?: [] as $a) $insertRow('payment_allocations', $a);
+    // The columns imp_apply_update() writes, back to their earlier values.
+    $cols = ['total_contract_price', 'opening_balance', 'opening_balance_as_of', 'monthly_amortization', 'installment_terms',
+             'start_date', 'needs_monthly', 'legacy_data', 'legacy_projection', 'account_status', 'account_remarks',
+             'email', 'cellphone_number', 'needs_completion'];
+    $set = []; $vals = [];
+    foreach ($cols as $col) { if (array_key_exists($col, $before)) { $set[] = $col . ' = ?'; $vals[] = $before[$col]; } }
+    if (!$set) return false;
+    $vals[] = $cid;
+    $pdo->prepare('UPDATE contracts SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals);
+    return true;
 }
 
 /** Move an imported account to a corrected property address: release the old
@@ -1184,6 +1254,7 @@ try {
             'confirmedAt' => $b['confirmed_at'],
             'fileRows' => $b['file_rows'] !== null ? (int)$b['file_rows'] : null,
             'alreadyRows' => (int)($b['already_rows'] ?? 0),
+            'updated' => (int)($b['updated_count'] ?? 0),
             'needsMonthly' => $needsByBatch[(int)$b['id']] ?? 0,
             'skipped' => $b['skipped_rows'] !== null ? (json_decode((string)$b['skipped_rows'], true) ?: []) : null,
         ], $st->fetchAll());
@@ -1312,9 +1383,28 @@ try {
         if ($batch['status'] !== 'FOR_VERIFICATION') imp_fail('Only batches still "For Verification" can be undone.', 409);
         $batchId = (int)$batch['id'];
         $ids = array_map('intval', $pdo->query('SELECT id FROM contracts WHERE import_batch_id = ' . $batchId)->fetchAll(PDO::FETCH_COLUMN));
+        // Existing accounts this batch updated (restored, never deleted).
+        $updSt = $pdo->prepare('SELECT * FROM import_batch_updates WHERE batch_id = ? ORDER BY id DESC');
+        $updSt->execute([$batchId]);
+        $updates = $updSt->fetchAll();
+        $updIds = array_values(array_unique(array_map(fn($u) => (int)$u['contract_id'], $updates)));
+
+        // A LATER upload that changed these accounts must be undone first,
+        // otherwise this undo would wipe or rewind that batch's work.
+        $touched = array_values(array_unique(array_merge($ids, $updIds)));
+        if ($touched) {
+            $ph = implode(',', array_fill(0, count($touched), '?'));
+            $later = $pdo->prepare("SELECT DISTINCT u.batch_id FROM import_batch_updates u JOIN import_batches b ON b.id = u.batch_id
+                                    WHERE u.contract_id IN ($ph) AND u.batch_id > ? AND b.status <> 'UNDONE' ORDER BY u.batch_id");
+            $later->execute(array_merge($touched, [$batchId]));
+            $laterIds = array_map('intval', $later->fetchAll(PDO::FETCH_COLUMN));
+            if ($laterIds) {
+                imp_fail('Cannot undo batch #' . $batchId . ': batch #' . implode(', #', $laterIds) . ' later updated some of the same accounts. Undo the newer batch first.', 409);
+            }
+        }
 
         // Anything recorded in the system after the import would be lost.
-        $blocking = imp_post_import_activity($pdo, $ids);
+        $blocking = imp_post_import_activity($pdo, $touched);
         if ($blocking) {
             imp_fail('Cannot undo: ' . implode('; ', $blocking) . ' was recorded in the system for these accounts after the import. Edit the affected accounts instead.', 409);
         }
@@ -1323,6 +1413,11 @@ try {
         $links = json_decode((string)($batch['unit_links'] ?? '{}'), true) ?: [];
         $pdo->beginTransaction();
         try {
+            // 1) Rewind the existing accounts this batch updated (newest first).
+            $restored = 0;
+            foreach ($updates as $u) imp_revert_update($pdo, $u) && $restored++;
+
+            // 2) Remove the accounts this batch created.
             $removedPayments = 0;
             foreach ($ids as $cid) {
                 foreach (imp_imported_payments($pdo, $cid) as $p) {
@@ -1344,13 +1439,14 @@ try {
             }
             $pdo->prepare("UPDATE import_batches SET status = 'UNDONE', undone_at = NOW() WHERE id = ?")->execute([$batchId]);
             imp_audit($pdo, 'contracts.import_undone', $actorId, $actorName,
-                ['batchId' => $batchId, 'contracts' => count($ids), 'payments' => $removedPayments]);
+                ['batchId' => $batchId, 'contracts' => count($ids), 'payments' => $removedPayments, 'restored' => $restored]);
             $pdo->commit();
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
         }
-        echo json_encode(['success' => true, 'message' => 'Batch #' . $batchId . ' undone — ' . count($ids) . ' account(s) removed.']);
+        echo json_encode(['success' => true, 'message' => 'Batch #' . $batchId . ' undone — ' . count($ids) . ' new account(s) removed'
+            . ($restored ? ', ' . $restored . ' existing account(s) restored to how they were before this upload' : '') . '.']);
         exit;
     }
 
@@ -1574,15 +1670,25 @@ try {
 
     $pdo->beginTransaction();
     try {
-        // Existing accounts first (no batch needed when only updating).
+        // Every upload is its OWN batch — also when the file only updates
+        // accounts that are already in the system — so it has a history row,
+        // its own figures, and an Undo that touches only what it did.
+        $pdo->prepare(
+            "INSERT INTO import_batches (officer_id, status, file_name, cutoff_label, as_of)
+             VALUES (?, 'FOR_VERIFICATION', ?, ?, ?)"
+        )->execute([$officerId, $fileName !== '' ? $fileName : null, $result['cutoff']['label'], $asOf]);
+        $batchId = (int)$pdo->lastInsertId();
+
+        // Existing accounts: updated in place (Excel wins) and recorded under
+        // THIS batch. Their figures are kept apart from the new accounts'.
         $updated = []; $updatePayments = 0;
+        $updBalance = 0.0; $updCollected = 0.0;
         foreach ($toUpdate as $r) {
-            $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, $fileLabel);
+            $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, $fileLabel, $batchId);
             $updated[] = $res;
             if ($res['paymentAdded']) $updatePayments++;
-            // History counts the whole file, so mix-in the updated accounts too.
-            $totalBalance += (float)($r['openingBalance'] ?? 0);
-            if (!empty($r['payment'])) $totalCollected += (float)$r['payment']['amount'];
+            $updBalance += (float)($r['openingBalance'] ?? 0);
+            if (!empty($r['payment'])) $updCollected += (float)$r['payment']['amount'];
         }
         if ($updated) {
             try {
@@ -1590,54 +1696,9 @@ try {
                     'INSERT INTO audit_logs (action, contract_id, from_status, to_status, actor_id, actor_name, details)
                      VALUES (?,?,?,?,?,?,?)'
                 )->execute(['contracts.import_updated', null, null, null, $actorId, $actorName,
-                    json_encode(['cutoff' => $result['cutoff']['label'], 'file' => $fileName, 'accounts' => $updated], JSON_UNESCAPED_UNICODE)]);
+                    json_encode(['batchId' => $batchId, 'cutoff' => $result['cutoff']['label'], 'file' => $fileName, 'accounts' => $updated], JSON_UNESCAPED_UNICODE)]);
             } catch (Throwable $e) { /* audit is best-effort */ }
         }
-
-        if (!$toImport) {
-            $nu = count($updated);
-            $updBalance = 0.0;
-            $updCollected = 0.0;
-            foreach ($toUpdate as $r) {
-                $updBalance += (float)($r['openingBalance'] ?? 0);
-                if (!empty($r['payment'])) $updCollected += (float)$r['payment']['amount'];
-            }
-            imp_history($pdo, [
-                'batchId' => null,
-                'actorId' => $actorId,
-                'actorName' => $actorName,
-                'actorRole' => $isAdminActor ? 'admin' : 'clerk',
-                'officerId' => $officerId,
-                'officerName' => (string)$officer['full_name'],
-                'fileName' => $fileName,
-                'cutoffLabel' => $result['cutoff']['label'],
-                'rowsTotal' => count($result['rows']),
-                'imported' => 0,
-                'updated' => $nu,
-                'skipped' => count($skipped),
-                'rejected' => $rejectedRows,
-                'payments' => $updatePayments,
-                'totalBalance' => $updBalance,
-                'totalCollected' => $updCollected,
-                'status' => 'COMMITTED',
-                'message' => $nu . ' existing account(s) updated from the Excel.',
-            ]);
-            $pdo->commit();
-            echo json_encode([
-                'success' => true,
-                'message' => $nu . ' existing account' . ($nu === 1 ? '' : 's') . ' updated from the Excel (balance, monthly and collection).',
-                'batchId' => null, 'imported' => 0, 'updated' => $nu,
-                'payments' => $updatePayments, 'incomplete' => 0, 'unitsCreated' => 0,
-                'skipped' => count($skipped), 'rejected' => $rejectedRows,
-            ]);
-            exit;
-        }
-
-        $pdo->prepare(
-            "INSERT INTO import_batches (officer_id, status, file_name, cutoff_label, as_of)
-             VALUES (?, 'FOR_VERIFICATION', ?, ?, ?)"
-        )->execute([$officerId, $fileName !== '' ? $fileName : null, $result['cutoff']['label'], $asOf]);
-        $batchId = (int)$pdo->lastInsertId();
 
         foreach ($toImport as $r) {
             $needs = ($r['email'] === '' || $r['phone'] === '') ? 1 : 0;
@@ -1722,11 +1783,11 @@ try {
 
         $pdo->prepare(
             'UPDATE import_batches SET contracts_count = ?, payments_count = ?, total_balance = ?, total_collected = ?,
-                    unit_ids_created = ?, unit_links = ?, file_rows = ?, skipped_rows = ?, already_rows = ? WHERE id = ?'
+                    unit_ids_created = ?, unit_links = ?, file_rows = ?, skipped_rows = ?, already_rows = ?, updated_count = ? WHERE id = ?'
         )->execute([
             $imported, $paymentsAdded, round($totalBalance, 2), round($totalCollected, 2),
             json_encode($createdUnitIds), json_encode((object)$unitLinks),
-            count($result['rows']), json_encode($skipped, JSON_UNESCAPED_UNICODE), $alreadyIn, $batchId,
+            count($result['rows']), json_encode($skipped, JSON_UNESCAPED_UNICODE), $alreadyIn, count($updated), $batchId,
         ]);
 
         // Safety net — re-read what was just written and refuse the whole
@@ -1775,8 +1836,9 @@ try {
             'skipped' => count($skipped),
             'rejected' => $rejectedRows,
             'payments' => $paymentsAdded + $updatePayments,
-            'totalBalance' => $totalBalance,
-            'totalCollected' => $totalCollected,
+            // The history row describes the whole file (new + updated accounts).
+            'totalBalance' => $totalBalance + $updBalance,
+            'totalCollected' => $totalCollected + $updCollected,
             'status' => 'FOR_VERIFICATION',
             'message' => $imported . ' imported, ' . count($updated) . ' updated.',
         ]);
@@ -1789,7 +1851,7 @@ try {
 
     echo json_encode([
         'success' => true,
-        'message' => $imported . ' account' . ($imported === 1 ? '' : 's') . ' imported as batch #' . $batchId
+        'message' => 'Batch #' . $batchId . ': ' . $imported . ' new account' . ($imported === 1 ? '' : 's') . ' imported'
             . ($updated ? ', ' . count($updated) . ' existing account' . (count($updated) === 1 ? '' : 's') . ' updated' : '')
             . ' — review and confirm it below.',
         'batchId' => $batchId,
