@@ -151,6 +151,12 @@ function ihc_ensure_import_batches(PDO $pdo): void {
     // Existing accounts this batch updated (a re-upload). Counted apart from the
     // accounts it created so the two are never mixed in a batch's totals.
     if (!isset($cols['updated_count'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN updated_count INT NOT NULL DEFAULT 0');
+    // The file's own figures for its accounts that were ALREADY in the system
+    // (updated or unchanged). Added to the batch totals so a re-upload's batch
+    // row adds up to the Excel it came from, not only to the accounts it created.
+    if (!isset($cols['already_balance'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN already_balance DECIMAL(15,2) NOT NULL DEFAULT 0');
+    if (!isset($cols['already_collected'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN already_collected DECIMAL(15,2) NOT NULL DEFAULT 0');
+    if (!isset($cols['already_payments'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN already_payments INT NOT NULL DEFAULT 0');
     // One row per existing account a batch updated: what it looked like before,
     // so undoing THAT batch restores it and never touches another batch's work.
     $pdo->exec(

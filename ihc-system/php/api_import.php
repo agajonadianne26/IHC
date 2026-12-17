@@ -938,7 +938,13 @@ function imp_apply_update(PDO $pdo, array $r, array $cutoff, string $officerId, 
 function imp_refresh_batch_totals(PDO $pdo, int $batchId): void {
     $st = $pdo->prepare('SELECT id, total_contract_price FROM contracts WHERE import_batch_id = ?');
     $st->execute([$batchId]);
-    $count = 0; $balance = 0.0; $payments = 0; $collected = 0.0;
+    // Start from the file's figures for accounts that were already in the
+    // system, so editing a new account never drops them from the batch totals.
+    $a = $pdo->prepare('SELECT already_balance, already_collected, already_payments FROM import_batches WHERE id = ?');
+    $a->execute([$batchId]);
+    $a = $a->fetch() ?: [];
+    $count = 0; $balance = (float)($a['already_balance'] ?? 0); $payments = (int)($a['already_payments'] ?? 0);
+    $collected = (float)($a['already_collected'] ?? 0);
     foreach ($st->fetchAll() as $c) {
         $count++;
         $balance += (float)$c['total_contract_price'];
@@ -1508,6 +1514,7 @@ try {
     $problems = [];
     $skipped = []; // this clerk's rows that will NOT be imported, with the reason
     $alreadyIn = 0; // this clerk's rows that were imported earlier
+    $alreadyBal = 0.0; $alreadyCol = 0.0; $alreadyPays = 0; // their figures in THIS file
     $toUpdate = []; // of those, the ones this file changes (Excel wins)
     foreach ($result['rows'] as $r) {
         $ov = is_array($overrides[(string)$r['n']] ?? null) ? $overrides[(string)$r['n']] : [];
@@ -1532,6 +1539,8 @@ try {
                 continue;
             }
             $alreadyIn++;
+            $alreadyBal += (float)($r['openingBalance'] ?? 0);
+            if (!empty($r['payment'])) { $alreadyCol += (float)$r['payment']['amount']; $alreadyPays++; }
             if ($include && $r['level'] !== 'error' && !empty($r['update']) && empty($r['update']['unchanged'])) {
                 $ct = imp_contact($ov, $r);
                 $r['email'] = $ct['email'];
@@ -1614,15 +1623,12 @@ try {
         $batchId = (int)$pdo->lastInsertId();
 
         // Existing accounts: updated in place (Excel wins) and recorded under
-        // THIS batch. Their figures are kept apart from the new accounts'.
+        // THIS batch. Their file figures are added to the batch totals below.
         $updated = []; $updatePayments = 0;
-        $updBalance = 0.0; $updCollected = 0.0;
         foreach ($toUpdate as $r) {
             $res = imp_apply_update($pdo, $r, $result['cutoff'], $officerId, (string)$officer['full_name'], $fileName, $batchId);
             $updated[] = $res;
             if ($res['paymentAdded']) $updatePayments++;
-            $updBalance += (float)($r['openingBalance'] ?? 0);
-            if (!empty($r['payment'])) $updCollected += (float)$r['payment']['amount'];
         }
         if ($updated) {
             try {
@@ -1717,11 +1723,15 @@ try {
 
         $pdo->prepare(
             'UPDATE import_batches SET contracts_count = ?, payments_count = ?, total_balance = ?, total_collected = ?,
-                    unit_ids_created = ?, unit_links = ?, file_rows = ?, skipped_rows = ?, already_rows = ?, updated_count = ? WHERE id = ?'
+                    unit_ids_created = ?, unit_links = ?, file_rows = ?, skipped_rows = ?, already_rows = ?, updated_count = ?,
+                    already_balance = ?, already_collected = ?, already_payments = ? WHERE id = ?'
         )->execute([
-            $imported, $paymentsAdded, round($totalBalance, 2), round($totalCollected, 2),
+            // Totals = this whole file (new + already-in accounts), so the batch
+            // row matches its Excel; contracts_count stays the NEW accounts.
+            $imported, $paymentsAdded + $alreadyPays, round($totalBalance + $alreadyBal, 2), round($totalCollected + $alreadyCol, 2),
             json_encode($createdUnitIds), json_encode((object)$unitLinks),
-            count($result['rows']), json_encode($skipped, JSON_UNESCAPED_UNICODE), $alreadyIn, count($updated), $batchId,
+            count($result['rows']), json_encode($skipped, JSON_UNESCAPED_UNICODE), $alreadyIn, count($updated),
+            round($alreadyBal, 2), round($alreadyCol, 2), $alreadyPays, $batchId,
         ]);
 
         // Safety net — re-read what was just written and refuse the whole
