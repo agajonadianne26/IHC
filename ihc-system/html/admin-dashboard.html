@@ -3567,7 +3567,12 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
             host._imp = window.IHCAdminImport.mount(host, {
               apiBase: API_BASE,
               adminId: String(currentUser.officerId || ''),
-              adminName: currentUser.name || 'Administrator'
+              adminName: currentUser.name || 'Administrator',
+              onImported: async function () {
+                await loadTeam();
+                loadAuditLog();
+                notifyAccountsChanged();
+              }
             });
           } else {
             host._imp.refresh();
@@ -5218,6 +5223,15 @@ function applyCashFlow(cf) {
       if(btn) btn.disabled = !(n > 0 && document.getElementById('bulkClerk')?.value);
     }
 
+    function notifyAccountsChanged(){
+      try {
+        localStorage.setItem('IHC_ACCOUNTS_CHANGED', JSON.stringify({
+          at: Date.now(),
+          by: 'admin'
+        }));
+      } catch (e) { /* storage may be unavailable */ }
+    }
+
     async function runBulkAssign(){
       const sel = document.getElementById('bulkClerk');
       const btn = document.getElementById('bulkAssignBtn');
@@ -5240,6 +5254,7 @@ function applyCashFlow(cf) {
         showToast(data.message,'success');
         bulkSelected.clear();
         await loadTeam();
+        notifyAccountsChanged();
         loadAuditLog();
       }catch(err){
         showToast(err.message,'info');
@@ -5268,6 +5283,7 @@ function applyCashFlow(cf) {
             if(!res.ok || !data.success) throw new Error(data.message || 'Reassign failed');
             showToast(data.message,'success');
             await loadTeam();
+            notifyAccountsChanged();
             loadAuditLog();
           }catch(err){
             showToast(err.message,'info');

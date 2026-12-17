@@ -33,6 +33,7 @@
     var apiBase = opts.apiBase || '';
     var adminId = String(opts.adminId || '');
     var adminName = String(opts.adminName || 'Administrator');
+    var onImported = typeof opts.onImported === 'function' ? opts.onImported : null;
     var state = { clerks: [], payload: null, data: null, rows: {}, busy: false, history: [], filter: 'all', groups: null, splitUnassigned: [] };
 
     function clerkOptions() {
@@ -694,6 +695,7 @@
             var g = (state.groups || []).filter(function (x) { return String(x.clerk.id) === String(res.clerk.id); })[0];
             if (g) (g.data.rows || []).forEach(function (r) { if (r.level !== 'error') rowState(r).include = false; });
           });
+          if (onImported) onImported({ clerkIds: ok.map(function (r) { return String(r.clerk.id); }) });
           if (state.data) { renderRows(); renderSummary(); }
           var names = failed.map(function (r) { return r.clerk.name + ': ' + (r.error.message || 'failed'); }).join(' | ');
           status(msg + ' Failed — ' + names, 'error');
@@ -702,6 +704,7 @@
           resetPreview();
           status(msg, 'ok');
           toast(msg, 'success');
+          if (onImported) onImported({ clerkIds: ok.map(function (r) { return String(r.clerk.id); }) });
         }
       });
     }
@@ -740,6 +743,7 @@
           loadHistory();
           status(msg, 'ok');
           toast(msg, 'success');
+          if (onImported) onImported({ clerkIds: [String(target)] });
         });
       }
 

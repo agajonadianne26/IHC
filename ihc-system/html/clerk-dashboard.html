@@ -4660,6 +4660,9 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     }
     setInterval(syncAssignedAccounts, CONTRACT_SYNC_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) syncAssignedAccounts(); });
+    window.addEventListener('storage', (event) => {
+      if (event.key === 'IHC_ACCOUNTS_CHANGED') syncAssignedAccounts();
+    });
 
     /* ==========================================
        REMINDER TOAST
