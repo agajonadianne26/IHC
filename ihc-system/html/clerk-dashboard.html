@@ -7090,6 +7090,10 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         })() +
         '<span class="imp-chip">' + selected.length + ' selected &bull; ' + escapeHtml(formatPHP(bal)) + ' &bull; ' + pays + ' payment' + (pays === 1 ? '' : 's') + '</span>';
       // Reconciliation: the clerk compares these with the Excel's own totals.
+      // Every figure below comes only from THIS file's rows (never from earlier
+      // uploads or from what the database holds). Rows of accounts that are
+      // already in the system are counted with their figures in this file and
+      // shown apart from the new accounts.
       const dueTotal = selected.reduce((s, r) => s + (r.monthly || 0) + (r.arrears || 0), 0);
       const collected = selected.reduce((s, r) => s + (r.payment ? r.payment.amount : 0), 0);
       // Rows the system will NOT hold (red "can't import" errors the clerk has
@@ -7098,8 +7102,13 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       const blocked = d.rows.filter(r => r.level === 'error' && (r.clientName || '').trim() !== '');
       const blockedDue = blocked.reduce((s, r) => s + (r.monthly || 0) + (r.arrears || 0), 0);
       const month = (d.cutoff && d.cutoff.label) || 'cutoff month';
+      const selNew = selected.filter(r => !r.existingContractId);
+      const selOld = selected.filter(r => !!r.existingContractId);
+      const sumBal = (list) => list.reduce((s, r) => s + (r.openingBalance || 0), 0);
       document.getElementById('impReconGrid').innerHTML = [
-        ['Accounts', String(selected.length)],
+        ['Selected from this file', String(selected.length)],
+        ['New accounts', selNew.length + ' • ' + formatPHP(sumBal(selNew))],
+        ['Already in the system', selOld.length + ' • ' + formatPHP(sumBal(selOld)) + (selOld.length ? ' (' + updCount + ' update, ' + sameCount + ' no change)' : '')],
         ['AR balance as of ' + month, formatPHP(bal)],
         ['Total due ' + month + ' (incl. arrears)', formatPHP(dueTotal)],
         ['Collected ' + month + ' (' + pays + ' payment' + (pays === 1 ? '' : 's') + ')', formatPHP(collected)]
@@ -7379,7 +7388,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         const skippedN = Array.isArray(b.skipped) ? b.skipped.length : null;
         const accountsCell = b.fileRows != null
           ? '<strong>' + b.contracts + '</strong> of ' + b.fileRows + ' row(s)'
-            + (b.alreadyRows ? '<span class="imp-sub">' + b.alreadyRows + ' already in the system</span>' : '')
+            + (b.alreadyRows ? '<span class="imp-sub">' + b.alreadyRows + ' already in the system' + (b.updated ? ' (' + b.updated + ' updated by this file)' : '') + '</span>' : '')
             + (skippedN ? '<span class="imp-sub"><button type="button" class="imp-link" data-act="skipped" data-id="' + b.batchId + '">' + skippedN + ' not imported — see why</button></span>'
               : '<span class="imp-sub" style="color:#065f46;">all rows imported</span>')
           : b.contracts + '<span class="imp-sub">row count not recorded (older batch)</span>';
@@ -7608,7 +7617,16 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       fileEl.addEventListener('change', async () => {
         const file = fileEl.files && fileEl.files[0];
         document.getElementById('impPreview').hidden = true;
+        // A new file is a new, separate import: drop EVERYTHING kept for the
+        // previous file (its rows, per-row edits keyed by row number, filter,
+        // reconciliation tick) so nothing of it leaks into this preview.
         impState.data = null;
+        impState.payload = null;
+        impState.rows = {};
+        impState.filter = 'all';
+        const filterEl = document.getElementById('impFilter');
+        if (filterEl) filterEl.value = 'all';
+        impResetReconciled();
         if (!file) { impSetStatus(''); return; }
         impSetStatus('Reading ' + file.name + '…');
         try {

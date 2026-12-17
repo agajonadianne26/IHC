@@ -148,6 +148,28 @@ function ihc_ensure_import_batches(PDO $pdo): void {
     if (!isset($cols['file_rows'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN file_rows INT NULL');
     if (!isset($cols['skipped_rows'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN skipped_rows LONGTEXT NULL');
     if (!isset($cols['already_rows'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN already_rows INT NULL');
+    // Existing accounts this batch updated (a re-upload). Counted apart from the
+    // accounts it created so the two are never mixed in a batch's totals.
+    if (!isset($cols['updated_count'])) $pdo->exec('ALTER TABLE import_batches ADD COLUMN updated_count INT NOT NULL DEFAULT 0');
+    // One row per existing account a batch updated: what it looked like before,
+    // so undoing THAT batch restores it and never touches another batch's work.
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS import_batch_updates (
+            id INT NOT NULL AUTO_INCREMENT,
+            batch_id INT NOT NULL,
+            contract_id INT NOT NULL,
+            before_json LONGTEXT NOT NULL,
+            removed_payments_json LONGTEXT NULL,
+            removed_allocations_json LONGTEXT NULL,
+            added_payment_id INT NULL,
+            marker_payment_ids TEXT NULL,
+            snapshot_id INT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_ibu_batch (batch_id),
+            KEY idx_ibu_contract (contract_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci"
+    );
     $done = true;
 }
 
