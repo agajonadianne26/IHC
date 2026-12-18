@@ -1100,6 +1100,33 @@
       box-shadow: 0 0 0 3px rgba(59,130,246,0.12);
     }
 
+    .inv-pw-wrap { position: relative; }
+    .inv-form-group .inv-pw-wrap input { width: 100%; padding-right: 40px; }
+
+    .inv-pw-toggle {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .inv-pw-toggle:hover { color: var(--text-primary); background: #f1f5f9; }
+    .inv-pw-toggle svg { width: 16px; height: 16px; }
+    .inv-pw-toggle .inv-pw-eye-off { display: none; }
+    .inv-pw-toggle.showing .inv-pw-eye { display: none; }
+    .inv-pw-toggle.showing .inv-pw-eye-off { display: block; }
+
     .inv-hint {
       margin-top: 5px;
       font-size: 11px;
@@ -2804,7 +2831,13 @@
           </div>
           <div class="inv-form-group">
             <label for="staffPassword">Password <span id="staffPasswordHint" style="font-weight:400;color:var(--text-secondary);"></span></label>
-            <input type="password" id="staffPassword" autocomplete="new-password">
+            <div class="inv-pw-wrap">
+              <input type="password" id="staffPassword" autocomplete="new-password">
+              <button type="button" class="inv-pw-toggle" id="staffPwToggle" aria-label="View password" title="View password">
+                <i data-lucide="eye" class="inv-pw-eye"></i>
+                <i data-lucide="eye-off" class="inv-pw-eye-off"></i>
+              </button>
+            </div>
           </div>
         </div>
         <div class="inv-hint" id="staffFormStatus" style="margin-top:12px;"></div>
@@ -4646,7 +4679,25 @@ function applyCashFlow(cf) {
     };
     const staffFormStatus = document.getElementById('staffFormStatus');
     const staffPasswordHint = document.getElementById('staffPasswordHint');
+    const staffPwToggle = document.getElementById('staffPwToggle');
     const addClerkBtn = document.getElementById('addClerkBtn');
+
+    function resetStaffPwToggle() {
+      if (staffFields.password) staffFields.password.type = 'password';
+      if (staffPwToggle) {
+        staffPwToggle.classList.remove('showing');
+        staffPwToggle.setAttribute('aria-label', 'View password');
+        staffPwToggle.title = 'View password';
+      }
+    }
+
+    staffPwToggle?.addEventListener('click', () => {
+      const hidden = staffFields.password.type === 'password';
+      staffFields.password.type = hidden ? 'text' : 'password';
+      staffPwToggle.classList.toggle('showing', hidden);
+      staffPwToggle.setAttribute('aria-label', hidden ? 'Hide password' : 'View password');
+      staffPwToggle.title = hidden ? 'Hide password' : 'View password';
+    });
 
     (function applyStaffRoleUI() {
       // Write controls ship hidden; only a real admin session reveals them.
@@ -4667,6 +4718,7 @@ function applyCashFlow(cf) {
       staffFields.email.value = staff ? (staff.email || '') : '';
       staffFields.code.value = staff ? (staff.officerCode || '') : '';
       staffFields.password.value = '';
+      resetStaffPwToggle();
       staffPasswordHint.textContent = staff
         ? '(leave blank to keep the current password)'
         : '(at least 8 characters)';
@@ -4680,6 +4732,7 @@ function applyCashFlow(cf) {
       staffModal.classList.remove('visible');
       editingStaffId = null;
       Object.values(staffFields).forEach((el) => { if (el) el.value = ''; });
+      resetStaffPwToggle();
       setStaffStatus('');
     }
 
