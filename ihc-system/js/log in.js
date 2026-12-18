@@ -53,8 +53,13 @@ document.addEventListener('DOMContentLoaded', () => {
   togglePassword.addEventListener('click', () => {
     const isPassword = passwordInput.getAttribute('type') === 'password';
     passwordInput.setAttribute('type', isPassword ? 'text' : 'password');
-    togglePassword.classList.toggle('fa-eye');
-    togglePassword.classList.toggle('fa-eye-slash');
+    const icon = togglePassword.querySelector('i');
+    if (icon) {
+      icon.classList.toggle('fa-eye', !isPassword);
+      icon.classList.toggle('fa-eye-slash', isPassword);
+    }
+    togglePassword.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+    togglePassword.setAttribute('aria-pressed', String(isPassword));
   });
 
   /* ==========================================
@@ -64,7 +69,8 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
 
     const email    = emailInput.value.trim();
-    const password = passwordInput.value.trim();
+    // Passwords are exact strings; trimming makes valid passwords with leading or trailing spaces impossible to use.
+    const password = passwordInput.value;
 
     if (!email || !password) {
       showError('Please fill in all required fields.');

@@ -144,14 +144,30 @@ body {
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
 }
 
-.password-wrapper i {
+.password-toggle {
     position: absolute;
-    right: 14px;
+    right: 8px;
     top: 50%;
     transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
     cursor: pointer;
-    color: var(--text-muted); /* was #94a3b8 (2.6:1) — now 6.2:1, visible UI control */
+}
+
+.password-toggle i {
     font-size: 15px;
+}
+
+.password-toggle:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+    border-radius: 4px;
 }
 
 /* Form Actions */

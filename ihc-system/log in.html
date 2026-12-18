@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+0<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -71,7 +71,7 @@
                         <label for="password">Password</label>
                         <div class="password-wrapper">
                             <input type="password" id="password" placeholder="••••••••" required>
-                            <i class="fa-regular fa-eye" id="togglePassword"></i>
+                            <button type="button" class="password-toggle" id="togglePassword" aria-label="Show password" aria-pressed="false"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
                         </div>
                     </div>
 
@@ -177,7 +177,7 @@
   }
   $('cpCancel').addEventListener('click', () => closeChange(null));
   $('cpSave').addEventListener('click', async () => {
-    const a = $('cpNew').value.trim(), b = $('cpConfirm').value.trim();
+    const a = $('cpNew').value, b = $('cpConfirm').value;
     if (a.length < 8) { setMsg($('cpMsg'), 'Use at least 8 characters.', 'err'); return; }
     if (a !== b) { setMsg($('cpMsg'), 'Passwords do not match.', 'err'); return; }
     if (a === pending.tempPassword) { setMsg($('cpMsg'), 'Choose a password different from the temporary one.', 'err'); return; }
