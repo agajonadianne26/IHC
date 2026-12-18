@@ -2307,7 +2307,10 @@
           </div>
           <div style="margin-bottom:18px; max-width:380px;">
             <label style="font-size:11px; font-weight:700; color:var(--text-secondary); display:block; margin-bottom:6px;">Select Contract</label>
-            <select id="scheduleSelect" style="width:100%; height:42px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 12px; font-size:13px; font-family:inherit; background:#fff; color:var(--text-primary); outline:none;">
+            <input id="scheduleSearch" type="search" placeholder="Type a contract ID or client name"
+                   aria-label="Search payment schedules by contract ID or client name"
+                   style="width:100%; height:38px; margin-bottom:8px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 12px; font-size:13px; font-family:inherit; background:#fff; color:var(--text-primary); outline:none;">
+            <select id="scheduleSelect" aria-label="Select a contract payment schedule" style="width:100%; height:42px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 12px; font-size:13px; font-family:inherit; background:#fff; color:var(--text-primary); outline:none;">
             </select>
           </div>
           <div class="table-scroll">
@@ -3552,7 +3555,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
       }
 
       if (name === 'contracts') renderContracts();
-      if (name === 'schedules') renderScheduleSelect();
+      if (name === 'schedules') renderScheduleSelect(true);
       if (name === 'clerks' || name === 'clients') loadTeam();
       if (name === 'notifications') {
         renderNotifications();
@@ -3947,13 +3950,22 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     /* ==========================================
        PAYMENT SCHEDULES VIEW
     ========================================== */
-    function renderScheduleSelect() {
+    function renderScheduleSelect(refreshSchedule) {
       const sel = document.getElementById('scheduleSelect');
-      const prev = sel.value;
-      sel.innerHTML = '<option value="">Select a contract...</option>' + contracts.map(c =>
-        `<option value="${c.id}" ${c.id === prev ? 'selected' : ''}>${c.id} \u2014 ${c.client}</option>`
+      const previousContractId = sel.value;
+      const query = document.getElementById('scheduleSearch').value.trim().toLowerCase();
+      const matchingContracts = contracts.filter(c =>
+        `${c.id} ${c.client || ''}`.toLowerCase().includes(query)
+      );
+      sel.innerHTML = `<option value="">${matchingContracts.length ? 'Select a contract...' : 'No matching contracts'}</option>` + matchingContracts.map(c =>
+        `<option value="${teamEsc(c.id)}">${teamEsc(c.id)} \u2014 ${teamEsc(c.client)}</option>`
       ).join('');
-      renderSchedule(sel.value);
+      if (matchingContracts.some(c => String(c.id) === previousContractId)) {
+        sel.value = previousContractId;
+      } else {
+        sel.value = '';
+      }
+      if (refreshSchedule || previousContractId !== sel.value) renderSchedule(sel.value);
     }
 
     async function renderSchedule(contractId) {
@@ -3997,6 +4009,7 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     document.getElementById('scheduleSelect').addEventListener('change', (e) => {
       renderSchedule(e.target.value);
     });
+    document.getElementById('scheduleSearch').addEventListener('input', () => renderScheduleSelect(false));
 
     /* ==========================================
        NOTIFICATIONS LOG VIEW
@@ -4517,7 +4530,7 @@ function applyCashFlow(cf) {
         // If the admin is already sitting on another view, refresh it too
         const activeView = document.querySelector('.view.active');
         const viewName = activeView ? activeView.getAttribute('data-view') : '';
-        if (viewName === 'schedules') renderScheduleSelect();
+        if (viewName === 'schedules') renderScheduleSelect(true);
         else if (viewName === 'notifications') renderNotifications();
       } catch (err) {
         console.error('Failed to load admin data:', err);
@@ -5137,8 +5150,7 @@ function applyCashFlow(cf) {
       if(clerkFilter){
         const options = ['<option value="">All clerks</option>', '<option value="__unassigned__">Unassigned</option>'];
         (teamData.clerks || []).forEach(g=>{
-          const firstName = String(g.name || '').trim().split(/\s+/)[0].toLowerCase();
-          if(['jeremy', 'rea'].includes(firstName)) return;
+          if (String(g.role || '').toLowerCase() !== 'clerk') return;
           const label = g.officerCode ? g.name + ' (' + g.officerCode + ')' : g.name;
           options.push('<option value="'+teamEsc(g.officerId)+'">'+teamEsc(label)+'</option>');
         });
