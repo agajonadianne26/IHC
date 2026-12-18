@@ -96,5 +96,5 @@ try {
     ]);
 } catch (Throwable $e) {
     http_response_code(400);
-    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    ihc_api_error('FORECAST_FAILED', 'Unable to load forecast data.', 500, $e);
 }

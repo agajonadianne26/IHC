@@ -89,6 +89,6 @@ try {
     ]);
 } catch (Throwable $e) {
     http_response_code(400);
-    echo json_encode(['success'=>false,'message'=>$e->getMessage()]);
+    ihc_api_error('PORTAL_ACCOUNT_FAILED', 'Unable to complete the portal-account request.', 500, $e);
 }
 ?>

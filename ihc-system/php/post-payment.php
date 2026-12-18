@@ -425,6 +425,11 @@ try {
     if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    http_response_code(400);
-    echo json_encode(['success'=>false,'message'=>$e->getMessage()]);
+    ihc_api_error(
+        'PAYMENT_POST_FAILED',
+        'Unable to process payment.',
+        500,
+        $e,
+        ['contractId' => $contractId ?? null]
+    );
 }

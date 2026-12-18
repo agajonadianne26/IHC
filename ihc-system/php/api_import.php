@@ -1865,5 +1865,5 @@ try {
     ]);
 } catch (Throwable $e) {
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Import failed: ' . $e->getMessage()]);
+    ihc_api_error('IMPORT_FAILED', 'Unable to complete the import.', 500, $e);
 }

@@ -1653,7 +1653,7 @@ try {
     ]);
     exit;
 } catch (Throwable $e) {
-    http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Request failed: ' . $e->getMessage()]);
-    exit;
+    ihc_api_error('ADMIN_REQUEST_FAILED', 'Unable to complete the request.', 500, $e, [
+        'action' => $action ?? null,
+    ]);
 }

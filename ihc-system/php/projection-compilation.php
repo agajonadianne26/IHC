@@ -193,7 +193,7 @@ try {
 } catch (Throwable $e) {
     http_response_code(500);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['success' => false, 'message' => 'Could not build the projection compilation: ' . $e->getMessage()]);
+    ihc_api_error('PROJECTION_COMPILATION_FAILED', 'Unable to build the projection compilation.', 500, $e);
     exit;
 }
 

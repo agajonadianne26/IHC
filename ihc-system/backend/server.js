@@ -39,6 +39,7 @@ try {
 const app = express();
 app.use(cors());
 app.use(express.json());
+const { errorMiddleware } = require('./error-handler');
 app.use(require('./reminders-route'));
 app.use(require('./payment-receipt-route'));
 app.use(require('./acknowledgement-route'));
@@ -49,6 +50,7 @@ if (process.env.ENABLE_IN_PROCESS_CRON === 'true') {
   require('./cronJobs');
 }
 app.get('/', (req, res) => res.json({ status: 'ok', service: 'ihc-reminder-service' }));
+app.use(errorMiddleware);
 
 const PORT = process.env.PORT || 3000;
 

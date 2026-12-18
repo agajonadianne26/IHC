@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/api-error.php';
 /**
  * Shared MySQL connection factory. Environment overrides keep local dev
  * defaults while allowing deployment-specific credentials without code edits:

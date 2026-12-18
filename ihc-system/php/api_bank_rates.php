@@ -169,6 +169,6 @@ try {
     exit;
 } catch (Throwable $e) {
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    ihc_api_error('BANK_RATES_FAILED', 'Unable to complete the bank-rates request.', 500, $e);
     exit;
 }

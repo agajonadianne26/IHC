@@ -334,5 +334,5 @@ try {
     echo json_encode(['success' => false, 'message' => 'Unknown or unsupported SOA action.']);
 } catch (Throwable $e) {
     http_response_code(400);
-    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    ihc_api_error('SOA_REQUEST_FAILED', 'Unable to complete the SOA request.', 500, $e);
 }

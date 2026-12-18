@@ -350,9 +350,7 @@ try {
     }
     exit;
 } catch (Throwable $e) {
-    http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Login failed: ' . $e->getMessage() . ' (if officers.email is missing, run backend/migrations/004_staff_accounts_ihc.sql)']);
-    exit;
+    ihc_api_error('LOGIN_FAILED', 'Unable to complete sign-in. Please try again.', 500, $e);
 }
 
 function initialsOf(string $name, string $email): string

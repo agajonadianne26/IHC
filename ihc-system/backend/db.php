@@ -410,7 +410,6 @@ try {
         'approvedLoanAmount'=>$approvedLoanAmount
     ]);
 } catch (Throwable $e) {
-    http_response_code(400);
-    echo json_encode(['success'=>false,'message'=>$e->getMessage()]);
+    ihc_api_error('CONTRACT_CREATE_FAILED', 'Unable to create contract.', 500, $e);
 }
 ?>

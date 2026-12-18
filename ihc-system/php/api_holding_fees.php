@@ -261,5 +261,5 @@ try {
     ]);
 } catch (Throwable $e) {
     http_response_code(400);
-    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    ihc_api_error('HOLDING_FEES_FAILED', 'Unable to complete the holding-fees request.', 500, $e);
 }

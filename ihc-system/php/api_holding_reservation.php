@@ -1431,5 +1431,5 @@ try{
     http_response_code(405); echo json_encode(['success'=>false,'message'=>'Method not allowed']);
 } catch (Throwable $e){
     http_response_code($e instanceof PDOException || $e instanceof Error ? 500 : 400);
-    echo json_encode(['success'=>false,'message'=>$e->getMessage()]);
+    ihc_api_error('HOLDING_RESERVATION_FAILED', 'Unable to complete the holding/reservation request.', 500, $e);
 }

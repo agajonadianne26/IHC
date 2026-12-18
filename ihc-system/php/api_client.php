@@ -333,5 +333,5 @@ try {
     throw new RuntimeException('Unknown action.');
 } catch (Throwable $e) {
     http_response_code(400);
-    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    ihc_api_error('CLIENT_REQUEST_FAILED', 'Unable to complete the client request.', 500, $e);
 }

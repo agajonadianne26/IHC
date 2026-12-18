@@ -32,7 +32,7 @@ try {
         } catch (Throwable $e) { /* table may not exist yet */ }
     }
 } catch (Throwable $e) {
-    out(['success' => false, 'message' => 'Database error: ' . $e->getMessage()], 500);
+    ihc_api_error('PASSWORD_SERVICE_FAILED', 'Password service is temporarily unavailable.', 500, $e);
 }
 
 function findAccount(PDO $pdo, string $emailLower): ?array {
@@ -204,5 +204,7 @@ try {
     out(['success' => false, 'message' => 'Unknown action.'], 400);
 } catch (Throwable $e) {
     if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
-    out(['success' => false, 'message' => 'Request failed: ' . $e->getMessage()], 500);
+    ihc_api_error('PASSWORD_REQUEST_FAILED', 'Unable to complete the password request.', 500, $e, [
+        'action' => $action ?? null,
+    ]);
 }

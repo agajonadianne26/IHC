@@ -396,5 +396,5 @@ try {
     as_fail('Unknown action.');
 } catch (Throwable $e) {
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Server error: ' . $e->getMessage()]);
+    ihc_api_error('ACCOUNT_STATUS_FAILED', 'Unable to load account status.', 500, $e);
 }

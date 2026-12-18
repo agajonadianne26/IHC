@@ -66,5 +66,5 @@ try {
     ]);
 } catch (Throwable $e) {
     http_response_code(400);
-    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    ihc_api_error('RECONCILIATION_FAILED', 'Unable to complete reconciliation.', 500, $e);
 }
