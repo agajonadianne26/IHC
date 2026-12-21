@@ -91,9 +91,10 @@ Seeded by `backend/migrations/003_client_accounts_ihc.sql` and
 | Client (offline demo seed) | `agajonadianne@gmail.com` | `client123` |
 | Client (offline demo seed) | `jeremypaulcantalejo28@gmail.com` | `client123` |
 
-Login is verified against MySQL (`ihc.officers`, `ihc.client_accounts`). If the server is unreachable,
-`js/portal-store.js` falls back to local demo data so the client portal still opens; there are no
-server-side sessions, and the session lives in `localStorage` under `IHC_USER`.
+Login is verified against MySQL (`ihc.officers`, `ihc.client_accounts`) and establishes an
+HttpOnly PHP session cookie. `IHC_USER` in `localStorage` is display state only; protected PHP APIs
+authorize the server session and its role/account access. If the server is unreachable,
+`js/portal-store.js` can still render the local demo portal, but it cannot access protected server data.
 
 ## Project structure
 

@@ -4,7 +4,6 @@ ob_start();
 ini_set('display_errors', '0');
 require_once __DIR__ . '/db-config.php';
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
@@ -81,6 +80,15 @@ function requireClerkOrAdmin(PDO $pdo, $actorId): string {
 $in = json_decode(file_get_contents('php://input') ?: '', true);
 if (!is_array($in)) $in = [];
 $action = (string)($_GET['action'] ?? $in['action'] ?? '');
+$authUser = null;
+if (in_array($action, ['list_client_requests', 'list_requests', 'resolve_request'], true)) {
+    $authUser = $action === 'list_client_requests'
+        ? ihc_require_auth(['admin', 'clerk'])
+        : ihc_require_auth(['admin']);
+    if ($action === 'resolve_request') ihc_require_csrf();
+    $in['actorId'] = (string)$authUser['officerId'];
+    $_GET['actorId'] = (string)$authUser['officerId'];
+}
 
 try {
     // --- Public: staff member or client asks for a reset --------------
@@ -102,7 +110,7 @@ try {
 
     // --- Clerk: pending client reset requests for assigned accounts ----
     if ($action === 'list_client_requests') {
-        $actorId = (string)($_GET['actorId'] ?? '');
+        $actorId = (string)$authUser['officerId'];
         $role = requireClerkOrAdmin($pdo, $actorId);
         $assignedEmails = null;
         if ($role === 'clerk') {
@@ -139,7 +147,7 @@ try {
 
     // --- Admin: list pending requests ---------------------------------
     if ($action === 'list_requests') {
-        requireAdmin($pdo, $_GET['actorId'] ?? '');
+        requireAdmin($pdo, $authUser['officerId']);
         $rows = $pdo->query("SELECT r.id, r.email, r.account_type, r.account_name, r.requested_at, o.role
                      FROM password_reset_requests r
                      LEFT JOIN officers o ON LOWER(o.email) = LOWER(r.email)
@@ -152,7 +160,7 @@ try {
 
     // --- Admin: approve (temporary password) or reject ----------------
     if ($action === 'resolve_request') {
-        $actorId = $in['actorId'] ?? '';
+        $actorId = (string)$authUser['officerId'];
         requireAdmin($pdo, $actorId);
         $id = (int)($in['id'] ?? 0);
         $decision = (string)($in['decision'] ?? '');
@@ -186,18 +194,29 @@ try {
         out(['success' => true, 'message' => 'Temporary password generated.', 'tempPassword' => $temp, 'name' => $acct['name'], 'email' => $req['email']]);
     }
 
-    // --- Public: staff member replaces the temporary password ---------
+    // --- Authenticated staff member replaces their current password ----
     if ($action === 'change_password') {
-        $email = strtolower(trim((string)($in['email'] ?? '')));
+        $authUser = ihc_current_user();
+        if ($authUser === null
+            || !in_array((string)($authUser['role'] ?? ''), ['admin', 'clerk', 'inventory_admin'], true)) {
+            out(['success' => false, 'message' => 'Sign in before changing your password.'], 401);
+        }
+        ihc_require_csrf();
+
+        $email = strtolower(trim((string)$authUser['email']));
         $current = (string)($in['currentPassword'] ?? '');
         $new = (string)($in['newPassword'] ?? '');
         if (strlen($new) < 8) out(['success' => false, 'message' => 'New password must be at least 8 characters.'], 400);
         if ($new === $current) out(['success' => false, 'message' => 'New password must be different from the temporary one.'], 400);
         $acct = findAccount($pdo, $email);
-        if (!$acct || $acct['hash'] === '' || !password_verify($current, $acct['hash'])) {
+        if (!$acct
+            || (int)$acct['id'] !== (int)($authUser['officerId'] ?? 0)
+            || $acct['hash'] === ''
+            || !password_verify($current, $acct['hash'])) {
             out(['success' => false, 'message' => 'Current password is incorrect.'], 401);
         }
         setPassword($pdo, $acct, password_hash($new, PASSWORD_DEFAULT), 0);
+        ihc_clear_session();
         out(['success' => true, 'message' => 'Password changed.']);
     }
 

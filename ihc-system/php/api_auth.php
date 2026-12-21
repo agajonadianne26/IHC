@@ -2,7 +2,6 @@
 declare(strict_types=1);
 require_once __DIR__ . '/db-config.php';
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
@@ -14,6 +13,49 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 try {
+    $raw = file_get_contents('php://input');
+    $data = json_decode($raw ?: '', true);
+    if (!is_array($data)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Invalid request body.']);
+        exit;
+    }
+
+    $action = (string)($data['action'] ?? 'login');
+    if ($action === 'session') {
+        $user = ihc_current_user();
+        if ($user !== null) $user = ihc_validate_session_user(ihc_pdo(), $user);
+        if ($user !== null && !empty($user['mustChangePassword'])) {
+            ihc_clear_session();
+            $user = null;
+        }
+        if ($user === null) {
+            http_response_code(401);
+            echo json_encode(['success' => false, 'authenticated' => false]);
+            exit;
+        }
+        echo json_encode([
+            'success' => true,
+            'authenticated' => true,
+            'user' => $user,
+            'csrfToken' => ihc_csrf_token(),
+        ]);
+        exit;
+    }
+
+    if ($action === 'logout') {
+        if (ihc_current_user() !== null) ihc_require_csrf();
+        ihc_clear_session();
+        echo json_encode(['success' => true]);
+        exit;
+    }
+
+    if (!in_array($action, ['login', ''], true)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Unknown authentication action.']);
+        exit;
+    }
+
     $pdo = ihc_pdo();
 } catch (Throwable $e) {
     http_response_code(500);
@@ -195,14 +237,6 @@ function loginAttemptSuccess(PDO $pdo, array $subjects): void
 }
 
 try {
-    $raw = file_get_contents('php://input');
-    $data = json_decode($raw ?: '', true);
-    if (!is_array($data)) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Invalid request body.']);
-        exit;
-    }
-
     // Lightweight status check for the login page. It is based on the server's
     // actual IP lockout record, so page refresh never resets or bypasses it.
     if (($data['action'] ?? '') === 'lockout_status') {
@@ -263,10 +297,11 @@ try {
     if ($staff && $staff['password_hash'] !== null && $staff['password_hash'] !== ''
         && password_verify($password, $staff['password_hash'])) {
         $role = strtolower(trim((string)$staff['role']));
-        // officers.role is 'admin' | 'clerk' | 'inventory_admin'. Preserve the
-        // inventory_admin role (Property Inventory manager, e.g. Ms. Rea) so it
-        // survives login; collapse anything unrecognized to clerk.
-        if (!in_array($role, ['admin', 'clerk', 'inventory_admin'], true)) $role = 'clerk';
+        if (!in_array($role, ['admin', 'clerk', 'inventory_admin'], true)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'This account has no valid system role.']);
+            exit;
+        }
         $name = (string)$staff['full_name'];
         $user = [
             'role' => $role,
@@ -279,7 +314,8 @@ try {
         // for prepared-by fields such as the database-driven SOA.
         $user['officerId'] = (int)$staff['id'];
         loginAttemptSuccess($pdo, $attemptSubjects);
-        echo json_encode(['success' => true, 'user' => $user]);
+        $csrfToken = ihc_login_session($user);
+        echo json_encode(['success' => true, 'user' => $user, 'csrfToken' => $csrfToken]);
         exit;
     }
 
@@ -318,13 +354,16 @@ try {
         $name = $client['full_name'] !== null && $client['full_name'] !== ''
             ? (string)$client['full_name'] : (string)$contract['client_name'];
         loginAttemptSuccess($pdo, $attemptSubjects);
-        echo json_encode(['success' => true, 'user' => [
+        $user = [
             'role' => 'client',
             'name' => $name,
             'email' => (string)$client['email'],
             'avatar' => initialsOf($name, (string)$client['email']),
+            'clientId' => (int)$client['id'],
             'contractId' => (int)$contract['id'],
-        ]]);
+        ];
+        $csrfToken = ihc_login_session($user);
+        echo json_encode(['success' => true, 'user' => $user, 'csrfToken' => $csrfToken]);
         exit;
     }
 

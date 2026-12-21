@@ -48,13 +48,24 @@ SMTP_USER=your-smtp-user
 SMTP_PASS=your-smtp-password
 EMAIL_FROM="Imperial Homes <billing@example.com>"
 ACKNOWLEDGEMENT_SECRET=replace-with-a-long-random-secret
+IHC_NODE_AUTH_SECRET=replace-with-the-same-random-secret-configured-for-PHP
 REMINDER_TIMEZONE=Asia/Manila
+# Comma-separated browser origins allowed to call this service
+CORS_ALLOWED_ORIGINS=http://localhost,http://127.0.0.1
 # Optional when the PHP API is not at the default XAMPP URL
 PHP_API_BASE=http://localhost/ihc-system
 # Semaphore SMS reminders (semaphore.co) — leave blank to disable SMS
 SEMAPHORE_API_KEY=
 SEMAPHORE_SENDER_NAME=
 ```
+
+`IHC_NODE_AUTH_SECRET` must be a randomly generated secret of at least 32
+characters and must match the value exposed to PHP as an Apache environment
+variable. Do not put it in browser code or commit it. The PHP session endpoint
+issues a five-minute signed token for Admin/Clerk sessions; the Node reminder,
+receipt, and acknowledgement-polling routes reject requests without it.
+`CORS_ALLOWED_ORIGINS` should list only the actual IHC browser origins; do not
+use `*`.
 
 Apply the schema updates once, then install packages from `backend/`:
 

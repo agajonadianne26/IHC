@@ -5,7 +5,6 @@ require_once __DIR__ . '/db-config.php';
 date_default_timezone_set('Asia/Manila');
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
@@ -19,6 +18,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 require_once __DIR__ . '/installment-schedule.php';
 require_once __DIR__ . '/payment-or-number.php';
 require_once __DIR__ . '/soa-builder.php';
+
+$authUser = ihc_require_auth(['admin', 'clerk']);
+ihc_require_csrf();
 
 try {
     $pdo = ihc_pdo();
@@ -36,7 +38,7 @@ try {
     $receiptRequested  = !array_key_exists('receiptRequested', $data)
         || filter_var($data['receiptRequested'], FILTER_VALIDATE_BOOLEAN);
     $amount            = $data['amount'] ?? null;
-    $postedBy          = trim((string)($data['postedBy'] ?? ''));
+    $postedBy          = (string)($authUser['officerId'] ?? '');
     $requestedKind     = strtolower(trim((string)($data['paymentKind'] ?? '')));
     $expectedNoRaw     = $data['expectedInstallmentNo'] ?? null;
     $expectedInstallmentNo = ($expectedNoRaw === null || $expectedNoRaw === '') ? null : (int)$expectedNoRaw;
@@ -79,6 +81,7 @@ try {
     if ($numericId === null) {
         throw new RuntimeException('Contract not found in database.');
     }
+    ihc_require_contract_access($pdo, $numericId, $authUser);
 
     ihc_ensure_payment_or_counters($pdo);
     soa_ensure_schema($pdo);
@@ -366,9 +369,21 @@ try {
             'paymentId' => $paymentId
         ]);
         $receiptServiceUrl = rtrim(getenv('REMINDER_SERVICE_URL') ?: 'http://127.0.0.1:3000', '/');
+        $nodeSecret = (string)(getenv('IHC_NODE_AUTH_SECRET') ?: '');
+        $nodeToken = '';
+        if (strlen($nodeSecret) >= 32) {
+            $nodePayload = rtrim(strtr(base64_encode(json_encode([
+                'role' => (string)$authUser['role'],
+                'officerId' => (string)($authUser['officerId'] ?? ''),
+                'iat' => time(),
+                'exp' => time() + 300,
+            ], JSON_UNESCAPED_SLASHES)), '+/', '-_'), '=');
+            $nodeSignature = rtrim(strtr(base64_encode(hash_hmac('sha256', $nodePayload, $nodeSecret, true)), '+/', '-_'), '=');
+            $nodeToken = $nodePayload . '.' . $nodeSignature;
+        }
         $receiptContext = stream_context_create(['http' => [
             'method' => 'POST',
-            'header' => "Content-Type: application/json\r\nContent-Length: " . strlen($receiptPayload) . "\r\n",
+            'header' => "Content-Type: application/json\r\nAuthorization: Bearer " . $nodeToken . "\r\nContent-Length: " . strlen($receiptPayload) . "\r\n",
             'content' => $receiptPayload,
             'timeout' => 8,
             'ignore_errors' => true

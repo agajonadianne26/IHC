@@ -19,11 +19,15 @@ require_once __DIR__ . '/db-config.php';
  */
 
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+$authUser = ihc_require_auth(['admin', 'clerk']);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    ihc_require_auth(['admin']);
+    ihc_require_csrf();
+}
 
 try {
     $pdo = ihc_pdo();
@@ -115,6 +119,8 @@ try {
         echo json_encode(['success' => false, 'message' => 'Invalid request body.']);
         exit;
     }
+    $data['actorId'] = (string)$authUser['officerId'];
+    $data['actorName'] = (string)$authUser['name'];
 
     $action = (string)($data['action'] ?? '');
     if ($action !== 'update') {

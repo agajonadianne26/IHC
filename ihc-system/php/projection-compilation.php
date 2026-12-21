@@ -15,6 +15,7 @@
 
 declare(strict_types=1);
 require_once __DIR__ . '/db-config.php';
+$authUser = ihc_require_auth(['admin']);
 require_once __DIR__ . '/legacy-import.php';
 
 // gzipped copies of yearly_template_updated.xlsx's styles.xml and <cols> block.

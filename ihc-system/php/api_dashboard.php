@@ -3,11 +3,11 @@ require_once __DIR__ . '/db-config.php';
 header('Content-Type: application/json');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+$authUser = ihc_require_auth(['clerk']);
 
 // IMPORTANT: this used to be `require_once '../db.php';`, but db.php is the
 // New-Contract POST handler — it exits immediately with a 405 error for any
@@ -23,7 +23,7 @@ try {
 // officer_id is stored as VARCHAR (it can be alphanumeric, e.g. "DEMO-001"),
 // so don't force-cast it to (int) — that silently turns any non-numeric ID
 // into 0 and the query would never match a real officer.
-$officerId = isset($_GET['officerId']) ? trim((string)$_GET['officerId']) : '';
+$officerId = (string)$authUser['officerId'];
 
 // Shared installment-schedule math — same file the admin and client endpoints
 // use, so the three dashboards always agree on what is paid and what is due.
@@ -214,6 +214,12 @@ foreach ($clients as $c) {
 
     $schedule = ihc_schedule($c, $paidByContract[$cid] ?? []);
     $next = $schedule['next'];
+    $paidTerms = count(array_filter(
+        $schedule['installments'],
+        static function (array $installment): bool {
+            return ($installment['kind'] ?? '') === 'installment' && !empty($installment['paid']);
+        }
+    ));
     $discount = isset($c['discount_amount']) ? (float)$c['discount_amount'] : 0.0;
     $netPrice = isset($c['total_contract_price'])
         ? max(0.0, (float)$c['total_contract_price'] - $discount)
@@ -234,6 +240,7 @@ foreach ($clients as $c) {
         'accountClass'    => $accountClass,
         'totalPrice'      => isset($c['total_contract_price']) ? (float)$c['total_contract_price'] : null,
         'terms'           => $terms,
+        'paidTerms'       => $paidTerms,
         'amountPaid'      => $schedule['paid'],
         'outstandingBalance' => $outstanding,
         'nextDueDate'     => $next ? $next['dueDate'] : (string)$c['start_date'],

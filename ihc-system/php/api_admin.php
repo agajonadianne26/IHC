@@ -13,11 +13,12 @@ require_once __DIR__ . '/soa-builder.php';
 header('Content-Type: application/json');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+$authUser = ihc_require_auth(['admin', 'clerk']);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') ihc_require_csrf();
 
 // This endpoint is read-only apart from explicit admin write actions:
 // `reassign` moves a contract between clerks, `assign_unassigned` gives accounts
@@ -57,8 +58,18 @@ try {
     $rawInput = file_get_contents('php://input') ?: '';
     $jsonInput = json_decode($rawInput, true);
     if (!is_array($jsonInput)) $jsonInput = [];
+    $jsonInput['actorId'] = (string)$authUser['officerId'];
+    $jsonInput['actorName'] = (string)$authUser['name'];
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_GET['action'])) {
         $action = isset($jsonInput['action']) ? (string)$jsonInput['action'] : '';
+    }
+    if ($authUser['role'] === 'clerk') {
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET' || !in_array($action, ['dues', 'portfolio_report'], true)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'This clerk report action is not permitted.']);
+            exit;
+        }
+        $_GET['officerId'] = (string)$authUser['officerId'];
     }
     $today = date('Y-m-d');
 

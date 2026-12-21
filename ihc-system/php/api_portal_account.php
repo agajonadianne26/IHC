@@ -8,19 +8,20 @@ require_once __DIR__ . '/db-config.php';
 // started creating accounts automatically, and lets a clerk re-issue a
 // password. Same upsert + bcrypt rules as backend/db.php; verification
 // happens at login in php/api_client.php (?action=lookup).
-// Clerk-side only and unauthenticated like the rest of this system.
+// Restricted to authenticated admin and clerk sessions.
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+$authUser = ihc_require_auth(['admin', 'clerk']);
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['success'=>false,'message'=>'Only POST requests are allowed.']);
     exit;
 }
+ihc_require_csrf();
 
 try {
     $pdo = ihc_pdo();
@@ -40,10 +41,18 @@ try {
 
     // An account can only be provisioned for an email the system already
     // knows. Backfill name/phone from that client's newest contract.
-    $stmt = $pdo->prepare('SELECT client_name, cellphone_number FROM contracts WHERE LOWER(email) = LOWER(?) ORDER BY id DESC LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, client_name, cellphone_number, officer_id FROM contracts WHERE LOWER(email) = LOWER(?) ORDER BY id DESC');
     $stmt->execute([$email]);
-    $contract = $stmt->fetch();
-    if (!$contract) throw new RuntimeException('No contract is registered for this email address.');
+    $contracts = $stmt->fetchAll();
+    if (!$contracts) throw new RuntimeException('No contract is registered for this email address.');
+    if (count($contracts) !== 1) throw new RuntimeException('Portal access cannot be provisioned for an email linked to multiple contracts.');
+    $contract = $contracts[0];
+    if ($authUser['role'] === 'clerk'
+        && (string)$contract['officer_id'] !== (string)$authUser['officerId']) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'message' => 'Contract not found.']);
+        exit;
+    }
 
     // Same self-healing DDL as backend/db.php — kept in both places because
     // neither file is a shared include in this codebase.

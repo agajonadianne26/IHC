@@ -42,16 +42,17 @@ require_once __DIR__ . '/legacy-import.php';
  */
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+$authUser = ihc_require_auth(['admin', 'clerk']);
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['success' => false, 'message' => 'Only POST requests are allowed.']);
     exit;
 }
+ihc_require_csrf();
 
 const IMP_MONTHS = ['JAN'=>1,'FEB'=>2,'MAR'=>3,'APR'=>4,'MAY'=>5,'JUN'=>6,'JUL'=>7,'AUG'=>8,'SEP'=>9,'OCT'=>10,'NOV'=>11,'DEC'=>12];
 const IMP_MAX_ROWS = 3000;
@@ -1126,6 +1127,7 @@ try {
     if (strlen($raw) > 40 * 1024 * 1024) imp_fail('The upload is too large.');
     $data = json_decode($raw, true);
     if (!is_array($data)) imp_fail('Invalid JSON request.');
+    $data['officerId'] = (string)$authUser['officerId'];
 
     $action = (string)($data['action'] ?? '');
     $actor = imp_officer($pdo, trim((string)($data['officerId'] ?? '')));

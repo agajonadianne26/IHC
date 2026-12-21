@@ -3,11 +3,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/db-config.php';
 require_once __DIR__ . '/prospect-clients.php';
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+$authUser = ihc_require_auth(['admin', 'clerk', 'inventory_admin']);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') ihc_require_csrf();
 
 // All date()/expiry math must agree with the Node cron (Asia/Manila).
 date_default_timezone_set('Asia/Manila');
@@ -275,13 +276,8 @@ function resolveOfficerName(PDO $pdo, ?string $officerId): ?string {
 //                      filters, search, read-only details modal).
 //   inventory_admin -> full CRUD (add / edit / delete / status change),
 //                      e.g. Ms. Rea who manages the Property Inventory.
-// There are no server sessions in this system, so the acting officer is the
-// actorId the dashboard already sends for audit logging; we resolve that id's
-// role from the officers table (source of truth) and reject everyone else.
-// This is API-layer role enforcement, not a session guard: a forged actorId
-// only helps if it is a real officers row with the required role, so a clerk
-// (or a plain admin on the write endpoints) who bypasses the hidden UI still
-// gets 403. Holding/reservation fee flows are intentionally NOT gated here.
+// The request actor fields are replaced with identity from the authenticated
+// PHP session before these role checks run.
 function resolve_officer_role(PDO $pdo, ?string $actorId, ?string $actorEmail=null): ?string {
     $role=null;
     if($actorId!==null && $actorId!==''){
@@ -315,6 +311,49 @@ function require_inventory_writer(PDO $pdo, ?string $actorId, ?string $actorEmai
 function require_inventory_role(PDO $pdo, ?string $actorId, ?string $actorEmail=null): void {
     require_officer_role($pdo, $actorId, $actorEmail, ['admin','inventory_admin'],
         'Permission denied: only Admin and the Inventory Administrator can change Property Inventory status.');
+}
+function require_clerk_fee_access(PDO $pdo, string $table, int $feeId, array $user): void {
+    if ($user['role'] !== 'clerk' || $feeId <= 0) return;
+    if ($table === 'holding_fees') {
+        $st = $pdo->prepare('SELECT contract_id, officer_id, processed_by FROM holding_fees WHERE id = ? LIMIT 1');
+    } else {
+        $st = $pdo->prepare('SELECT contract_id, processed_by FROM reservation_fees WHERE id = ? LIMIT 1');
+    }
+    $st->execute([$feeId]);
+    $fee = $st->fetch();
+    if (!$fee) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'message' => 'Fee record not found.']);
+        exit;
+    }
+    if ($fee['contract_id'] !== null) {
+        ihc_require_contract_access($pdo, (int)$fee['contract_id'], $user);
+        return;
+    }
+    $officerId = (string)$user['officerId'];
+    if ((string)($fee['officer_id'] ?? '') !== $officerId
+        && (string)($fee['processed_by'] ?? '') !== $officerId) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'message' => 'Fee record not found.']);
+        exit;
+    }
+}
+function require_clerk_prospect_access(PDO $pdo, int $prospectId, array $user): void {
+    if ($user['role'] !== 'clerk' || $prospectId <= 0) return;
+    $officerId = (string)$user['officerId'];
+    $st = $pdo->prepare(
+        'SELECT p.id FROM prospect_clients p
+         WHERE p.id = ? AND (
+             EXISTS (SELECT 1 FROM holding_fees hf WHERE hf.prospect_client_id = p.id AND (hf.officer_id = ? OR hf.processed_by = ?))
+             OR EXISTS (SELECT 1 FROM reservation_fees rf WHERE rf.prospect_client_id = p.id AND rf.processed_by = ?)
+         ) LIMIT 1'
+    );
+    $st->execute([$prospectId, $officerId, $officerId, $officerId]);
+    if (!$st->fetch()) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'message' => 'Client record not found.']);
+        exit;
+    }
 }
 function fetchContract(PDO $pdo, int $id): ?array {
     $st=$pdo->prepare('SELECT c.*, o.full_name AS officer_name FROM contracts c LEFT JOIN officers o ON o.id=c.officer_id WHERE c.id=? LIMIT 1');
@@ -391,6 +430,51 @@ try{
     $action = $_GET['action'] ?? $_POST['action'] ?? null;
     $input = parseInput();
     if(!$action && isset($input['action'])) $action=(string)$input['action'];
+    if ($authUser['role'] === 'inventory_admin'
+        && !in_array($action, ['property_units', 'property_search', 'property_resolve', 'property_unit', 'create_unit', 'update_unit', 'delete_unit', 'unit_status_update'], true)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Property Inventory access is required.']);
+        exit;
+    }
+    if ($action === 'audit_logs' && $authUser['role'] !== 'admin') {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Admin access is required.']);
+        exit;
+    }
+    if ($action === 'business_rules_update' && $authUser['role'] !== 'admin') {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Admin access is required.']);
+        exit;
+    }
+    $actorId = (string)($authUser['officerId'] ?? '');
+    $input['actorId'] = $actorId;
+    $input['actorEmail'] = (string)$authUser['email'];
+    $input['actorName'] = (string)$authUser['name'];
+    $input['processedBy'] = $actorId;
+    $input['processed_by'] = $actorId;
+    if ($authUser['role'] === 'clerk') {
+        $input['officerId'] = $actorId;
+        $_GET['officerId'] = $actorId;
+        $_POST['officerId'] = $actorId;
+    }
+    if ($authUser['role'] === 'clerk') {
+        $contractRef = $input['contractId'] ?? $input['contract_id'] ?? $_GET['contractId'] ?? null;
+        $contractId = normalizeContractId($contractRef);
+        if ($contractId !== null) ihc_require_contract_access($pdo, $contractId, $authUser);
+
+        if (in_array($action, ['create_holding_fee', 'update_holding_fee', 'create_reservation_fee', 'update_reservation_fee'], true)) {
+            $prospectId = (int)($input['prospectClientId'] ?? $input['prospect_client_id'] ?? 0);
+            require_clerk_prospect_access($pdo, $prospectId, $authUser);
+        }
+        if ($action === 'update_holding_fee' || $action === 'update_holding_status') {
+            $feeId = (int)($input['id'] ?? $input['holdingFeeId'] ?? 0);
+            require_clerk_fee_access($pdo, 'holding_fees', $feeId, $authUser);
+        }
+        if ($action === 'update_reservation_fee' || $action === 'update_reservation_status') {
+            $feeId = (int)($input['id'] ?? $input['reservationFeeId'] ?? 0);
+            require_clerk_fee_access($pdo, 'reservation_fees', $feeId, $authUser);
+        }
+    }
 
     // Always sweep expired holds on read paths (best-effort)
     if($method==='GET') { try{ expireStaleHolds($pdo); }catch(Throwable $e){} }
@@ -558,12 +642,38 @@ try{
         if($action==='prospect_clients'){
             // New Contract → "Select Client" dropdown: everyone who registered
             // through a Holding Fee or Reservation, deduplicated.
-            echo json_encode(['success'=>true,'clients'=>prospect_list($pdo)]);
+            if ($authUser['role'] === 'clerk') {
+                $st = $pdo->prepare(
+                    'SELECT DISTINCT p.* FROM prospect_clients p
+                     LEFT JOIN holding_fees hf ON hf.prospect_client_id = p.id
+                     LEFT JOIN reservation_fees rf ON rf.prospect_client_id = p.id
+                     WHERE hf.officer_id = ? OR hf.processed_by = ? OR rf.processed_by = ?
+                     ORDER BY p.full_name ASC, p.id ASC'
+                );
+                $officerId = (string)$authUser['officerId'];
+                $st->execute([$officerId, $officerId, $officerId]);
+                $clients = array_map('prospect_shape', $st->fetchAll());
+            } else {
+                $clients = prospect_list($pdo);
+            }
+            echo json_encode(['success'=>true,'clients'=>$clients]);
             exit;
         }
         if($action==='prospect_client'){
             $id=(int)($_GET['id'] ?? 0);
             $row=prospect_find($pdo,$id);
+            if ($row && $authUser['role'] === 'clerk') {
+                $officerId = (string)$authUser['officerId'];
+                $scope = $pdo->prepare(
+                    'SELECT p.id FROM prospect_clients p
+                     LEFT JOIN holding_fees hf ON hf.prospect_client_id = p.id
+                     LEFT JOIN reservation_fees rf ON rf.prospect_client_id = p.id
+                     WHERE p.id = ? AND (hf.officer_id = ? OR hf.processed_by = ? OR rf.processed_by = ?)
+                     LIMIT 1'
+                );
+                $scope->execute([$id, $officerId, $officerId, $officerId]);
+                if (!$scope->fetch()) $row = null;
+            }
             if(!$row){ http_response_code(404); echo json_encode(['success'=>false,'message'=>'Client not found.']); exit; }
             echo json_encode(['success'=>true,'client'=>prospect_shape($row)]);
             exit;
@@ -571,6 +681,7 @@ try{
         if($action==='payment_history'){
             $cid = normalizeContractId($_GET['contractId'] ?? null);
             if($cid===null){ http_response_code(400); echo json_encode(['success'=>false,'message'=>'contractId is required']); exit; }
+            ihc_require_contract_access($pdo, $cid, $authUser);
             $contract=fetchContract($pdo,$cid);
             if(!$contract){ http_response_code(404); echo json_encode(['success'=>false,'message'=>'Contract not found']); exit; }
             // holding_fees

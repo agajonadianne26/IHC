@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 date_default_timezone_set('Asia/Manila');
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
 
 require_once __DIR__ . '/db-config.php';
+$authUser = ihc_require_auth(['admin']);
 require_once __DIR__ . '/installment-schedule.php';
 
 try {

@@ -30,16 +30,17 @@ require_once __DIR__ . '/legacy-import.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+$authUser = ihc_require_auth(['clerk']);
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['success' => false, 'message' => 'Only POST requests are allowed.']);
     exit;
 }
+ihc_require_csrf();
 
 const AS_MAX_ROWS = 5000;
 const AS_CLASSES = ['ONGOING', 'FINISHED', 'CANCELLED'];
@@ -293,6 +294,7 @@ try {
     if (strlen($raw) > 40 * 1024 * 1024) as_fail('The upload is too large.');
     $data = json_decode($raw, true);
     if (!is_array($data)) as_fail('Invalid JSON request.');
+    $data['officerId'] = (string)$authUser['officerId'];
 
     $action = (string)($data['action'] ?? '');
     $officer = as_officer($pdo, trim((string)($data['officerId'] ?? '')));

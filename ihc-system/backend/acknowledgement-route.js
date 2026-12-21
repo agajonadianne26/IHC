@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const db = require('./db');
 const { transporter, formatCurrency, formatDate } = require('./emailService');
+const requireIhcAuth = require('./require-ihc-auth');
 
 const router = express.Router();
 let contractColumnsPromise;
@@ -138,9 +139,11 @@ function verifyToken(token) {
   }
 }
 
-router.get('/api/acknowledgments/recent', async (req, res) => {
+router.get('/api/acknowledgments/recent', requireIhcAuth(['admin', 'clerk']), async (req, res) => {
   try {
-    const officerId = String(req.query.officerId || '').trim();
+    const officerId = req.ihcUser.role === 'admin'
+      ? String(req.query.officerId || '').trim()
+      : String(req.ihcUser.officerId || '').trim();
     if (!officerId) return res.status(400).json({ success: false, message: 'officerId is required.' });
 
     // Poll cursor from the dashboard. Default to the last 24h so the first
@@ -189,7 +192,7 @@ router.get('/api/acknowledgments/recent', async (req, res) => {
   }
 });
 
-router.get('/api/contracts/:id/acknowledgment-status', async (req, res) => {
+router.get('/api/contracts/:id/acknowledgment-status', requireIhcAuth(['admin', 'clerk']), async (req, res) => {
   try {
     const contractId = normalizeContractId(req.params.id);
     if (!contractId) return res.status(400).json({ success: false, acknowledged: false });

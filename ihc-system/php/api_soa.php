@@ -6,7 +6,6 @@ date_default_timezone_set('Asia/Manila');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
@@ -36,6 +35,18 @@ try {
     $method = $_SERVER['REQUEST_METHOD'];
     $requestData = $method === 'POST' ? soa_request_data() : [];
     $action = trim((string)($_GET['action'] ?? ($requestData['action'] ?? '')));
+    $authUser = ihc_require_auth(['admin', 'clerk', 'client']);
+    if ($method === 'POST') ihc_require_csrf();
+
+    if (in_array($action, ['reminder_queue', 'settings', 'settings_update', 'charge_save'], true)) {
+        ihc_require_auth(['admin', 'clerk']);
+    }
+    if ($action === 'settings_update') ihc_require_auth(['admin']);
+    if (!in_array($action, ['reminder_queue', 'settings', 'settings_update', 'document', 'summary', 'charge_save'], true)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Unknown or unsupported SOA action.']);
+        exit;
+    }
 
     if ($method === 'GET' && $action === 'reminder_queue') {
         $mode = strtolower(trim((string)($_GET['mode'] ?? 'upcoming')));
@@ -62,7 +73,13 @@ try {
         foreach ($pdo->query("SELECT id FROM contracts WHERE needs_completion = 1") as $contactRow) {
             $needingCompletion[(int)$contactRow['id']] = true;
         }
-        foreach ($pdo->query('SELECT id FROM contracts ORDER BY id') as $contractRow) {
+        $contractQuery = $authUser['role'] === 'clerk'
+            ? $pdo->prepare('SELECT id FROM contracts WHERE officer_id = ? ORDER BY id')
+            : $pdo->query('SELECT id FROM contracts ORDER BY id');
+        if ($authUser['role'] === 'clerk') {
+            $contractQuery->execute([(string)$authUser['officerId']]);
+        }
+        foreach ($contractQuery as $contractRow) {
             $contractId = (int)$contractRow['id'];
             if (isset($unverified[$contractId]) || isset($needingCompletion[$contractId])) continue;
             try {
@@ -151,8 +168,9 @@ try {
             echo json_encode(['success' => false, 'message' => 'A valid contract reference is required.']);
             exit;
         }
-        $actorId = trim((string)($_GET['actorId'] ?? ''));
-        $actorEmail = trim((string)($_GET['actorEmail'] ?? ''));
+        ihc_require_contract_access($pdo, $contractId, $authUser);
+        $actorId = (string)($authUser['officerId'] ?? '');
+        $actorEmail = (string)$authUser['email'];
         echo json_encode(soa_build_document($pdo, $contractId, $actorId, null, $actorEmail));
         exit;
     }
@@ -164,8 +182,9 @@ try {
             echo json_encode(['success' => false, 'message' => 'A valid contract reference is required.']);
             exit;
         }
-        $actorId = trim((string)($_GET['actorId'] ?? ''));
-        $actorEmail = trim((string)($_GET['actorEmail'] ?? ''));
+        ihc_require_contract_access($pdo, $contractId, $authUser);
+        $actorId = (string)($authUser['officerId'] ?? '');
+        $actorEmail = (string)$authUser['email'];
         $document = soa_build_document($pdo, $contractId, $actorId, null, $actorEmail);
         $paymentIdRaw = trim((string)($_GET['paymentId'] ?? $_GET['payment_id'] ?? ''));
         $paymentTransaction = null;
@@ -203,7 +222,8 @@ try {
         $notedContact = trim((string)($data['notedByContact'] ?? ''));
         $penaltyRate = $data['penaltyRate'] ?? 0;
         $validityDays = $data['validityDays'] ?? 7;
-        $updatedBy = trim((string)($data['updatedBy'] ?? ''));
+        $updatedBy = (string)$authUser['officerId'];
+        $data['updatedByName'] = (string)$authUser['name'];
 
         if ($companyName === '' || mb_strlen($companyName) > 255) {
             throw new RuntimeException('Company name is required and must be 255 characters or fewer.');
@@ -284,7 +304,8 @@ try {
         $status = strtoupper(trim((string)($data['status'] ?? 'PENDING')));
         $orNumber = trim((string)($data['orNumber'] ?? ''));
         $remarks = trim((string)($data['remarks'] ?? ''));
-        $createdBy = trim((string)($data['createdBy'] ?? ''));
+        ihc_require_contract_access($pdo, $contractId, $authUser);
+        $createdBy = (string)$authUser['name'];
 
         if ($type === '' || mb_strlen($type) > 100) throw new RuntimeException('Charge type is required and must be 100 characters or fewer.');
         if (mb_strlen($description) > 500 || mb_strlen($orNumber) > 100) throw new RuntimeException('Charge description or OR/reference number is too long.');

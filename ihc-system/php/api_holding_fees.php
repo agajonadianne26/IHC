@@ -3,11 +3,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/db-config.php';
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+$authUser = ihc_require_auth(['admin', 'clerk']);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') ihc_require_csrf();
 
 /**
  * Holding fees — the clerk dashboard's "Payments › Holding Fees" tab.
@@ -162,7 +163,9 @@ try {
     hf_ensure_table($pdo);
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-        $officerId = trim((string)($_GET['officerId'] ?? ''));
+        $officerId = $authUser['role'] === 'clerk'
+            ? (string)$authUser['officerId']
+            : trim((string)($_GET['officerId'] ?? ''));
         if ($officerId !== '') {
             $stmt = $pdo->prepare('SELECT * FROM holding_fees WHERE officer_id = ? ORDER BY created_at DESC, id DESC');
             $stmt->execute([$officerId]);
@@ -187,13 +190,14 @@ try {
     $action = trim((string)($data['action'] ?? 'save'));
     if ($action !== 'save') throw new RuntimeException('Unknown action.');
 
-    $officerId = trim((string)($data['officerId'] ?? ''));
+    $officerId = (string)$authUser['officerId'];
     $fee = is_array($data['fee'] ?? null) ? $data['fee'] : [];
     $values = hf_validate($fee);
 
     // A link to a contract must be a real one — otherwise the fee would point
     // at a client that does not exist.
     if ($values['contractId'] !== null) {
+        ihc_require_contract_access($pdo, (int)$values['contractId'], $authUser);
         $chk = $pdo->prepare('SELECT id FROM contracts WHERE id = ?');
         $chk->execute([$values['contractId']]);
         if (!$chk->fetch()) throw new RuntimeException('Contract not found in database.');

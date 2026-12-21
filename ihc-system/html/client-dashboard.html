@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <base href="/IHC/ihc-system/html/client-dashboard.html">
   <title>IHC Portal — My Account</title>
+  <script src="../js/auth-session.js?v=1" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -764,8 +766,12 @@
     ========================================== */
     document.getElementById('logoutBtn').addEventListener('click', async () => {
       if (await window.confirmLogout()) {
-        localStorage.removeItem('IHC_USER');
-        window.location.href = '../log in.html';
+        try {
+          await window.ihcLogout();
+        } catch (error) {
+          console.error('Logout failed:', error);
+          alert('Could not securely end your session. Please try again.');
+        }
       }
     });
 

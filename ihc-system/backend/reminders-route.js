@@ -2,8 +2,9 @@ const express = require('express');
 const router = express.Router();
 const { sendPaymentReminder } = require('./emailService');
 const { sendPaymentReminderSms } = require('./smsService');
+const requireIhcAuth = require('./require-ihc-auth');
 
-router.post('/api/contracts/:id/send-reminder', async (req, res) => {
+router.post('/api/contracts/:id/send-reminder', requireIhcAuth(['admin', 'clerk']), async (req, res) => {
   const contractId = req.params.id;
   const {
     client,

@@ -16,18 +16,16 @@ require_once __DIR__ . '/soa-builder.php';
 //   ?action=lookup&email=..&password=.. -> verify portal account, return contract(s)
 //   ?action=ledger&contractId=..&email= -> contract + payments + notifications
 //
-// Auth: lookup verifies the bcrypt password stored in client_accounts (rows
-// are created/updated by the New Contract form in backend/db.php). ledger
-// stays email-ownership based — the session was established at login. Both
-// remain mock-grade: replace with real server sessions before production.
+// Auth: both actions require the PHP session established by api_auth.php.
+// The ledger also checks that the requested contract belongs to that session.
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+$authUser = ihc_require_auth(['client']);
 
 try {
     $pdo = ihc_pdo();
@@ -74,7 +72,7 @@ $action = isset($_GET['action']) ? (string)$_GET['action'] : 'ledger';
 
 try {
     if ($action === 'lookup') {
-        $email = trim((string)($_GET['email'] ?? ''));
+        $email = trim((string)($authUser['email'] ?? ''));
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new RuntimeException('A valid email address is required.');
         }
@@ -117,15 +115,11 @@ try {
 
     if ($action === 'ledger') {
         $id = normalizeContractId($_GET['contractId'] ?? null);
-        $email = trim((string)($_GET['email'] ?? ''));
         if ($id === null) throw new RuntimeException('A valid contract reference is required.');
-        if ($email === '') throw new RuntimeException('Email is required.');
+        ihc_require_contract_access($pdo, $id, $authUser);
 
         $contract = fetchContract($pdo, $id);
         if (!$contract) throw new RuntimeException('Contract not found.');
-        if (strcasecmp(trim((string)$contract['email']), $email) !== 0) {
-            throw new RuntimeException('This contract does not belong to that email address.');
-        }
 
         // payments.contract_id stores the prefixed code (CON-<id>), so match
         // every known variant. Bound params coerce freely — no collation trap.

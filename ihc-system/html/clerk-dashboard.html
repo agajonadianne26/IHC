@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <base href="/IHC/ihc-system/html/clerk-dashboard.html">
   <title>IHC Portal — Billing Dashboard</title>
+  <script src="../js/auth-session.js?v=1" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -3978,9 +3980,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
     ========================================== */
     let stored = localStorage.getItem('IHC_USER');
     if (!stored) {
-      // No session: authentication is real now (php/api_auth.php against
-      // MySQL) — send the visitor to the login page instead of seeding a
-      // demo session that bypassed it.
+      // No local display record: send the visitor to the login page.
       window.location.href = '../log in.html';
       return;
     }
@@ -8140,8 +8140,12 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       const confirmed = await window.confirmLogout();
       if (!confirmed) return;
 
-      localStorage.removeItem('IHC_USER');
-      window.location.href = '../log in.html';
+      try {
+        await window.ihcLogout();
+      } catch (error) {
+        console.error('Logout failed:', error);
+        alert('Could not securely end your session. Please try again.');
+      }
     }); 
 
     /* ==========================================

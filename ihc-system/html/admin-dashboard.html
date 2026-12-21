@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <base href="/IHC/ihc-system/html/admin-dashboard.html">
   <title>IHC Admin — Payment Monitoring & Analytics Dashboard</title>
+  <script src="../js/auth-session.js?v=1" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
@@ -3092,7 +3094,7 @@
        LIVE DATA - MySQL via php/api_admin.php
        loadAdminData() below fills these asynchronously.
     ========================================== */
-    const API_BASE = new URL('../', window.location.href).pathname.replace(/\/$/, '');
+    const API_BASE = new URL('../', document.baseURI).pathname.replace(/\/$/, '');
     const HOLDING_API = API_BASE + '/php/api_holding_reservation.php';
     const TODAY = new Date();
     TODAY.setHours(0, 0, 0, 0);
@@ -4466,8 +4468,12 @@ cashFlowChartInstance = new Chart(cashFlowCtx, {
     ========================================== */
     document.getElementById('logoutBtn').addEventListener('click', async () => {
       if (await window.confirmLogout()) {
-        localStorage.removeItem('IHC_USER');
-        window.location.href = '../log in.html';
+        try {
+          await window.ihcLogout();
+        } catch (error) {
+          console.error('Logout failed:', error);
+          alert('Could not securely end your session. Please try again.');
+        }
       }
     });
 

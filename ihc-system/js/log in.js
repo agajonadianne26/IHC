@@ -15,8 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
      AUTHENTICATION — php/api_auth.php verifies ALL roles against MySQL:
        staff  -> ihc.officers (bcrypt password_hash, migration 004)
        client -> ihc.client_accounts (bcrypt, migration 003)
-     The session mechanism is unchanged: everything below shares the
-     IHC_USER localStorage key on this origin.
+     The PHP session authorizes API requests; localStorage is display state only.
   ========================================== */
 
   /* ==========================================
@@ -24,13 +23,22 @@ document.addEventListener('DOMContentLoaded', () => {
   ========================================== */
   const existingUser = localStorage.getItem('IHC_USER');
   if (existingUser) {
-    try {
-      const user = JSON.parse(existingUser);
-      if (user && user.role) {
-        redirectByRole(user.role);
-        return;
+    fetch(API_BASE + '/php/api_auth.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ action: 'session' })
+    }).then(async (res) => {
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.authenticated || !data.user || !data.csrfToken) {
+        throw new Error('No active server session.');
       }
-    } catch {}
+      sessionStorage.setItem('IHC_CSRF_TOKEN', data.csrfToken);
+      localStorage.setItem('IHC_USER', JSON.stringify(data.user));
+      redirectByRole(data.user.role);
+    }).catch(() => {
+      localStorage.removeItem('IHC_USER');
+      sessionStorage.removeItem('IHC_CSRF_TOKEN');
+    });
   }
 
   /* ==========================================
@@ -89,8 +97,8 @@ document.addEventListener('DOMContentLoaded', () => {
           body: JSON.stringify({ email, password })
         });
         const data = await res.json();
-        if (data && data.success && data.user) {
-          authResult = { ok: true, user: data.user };
+        if (data && data.success && data.user && typeof data.csrfToken === 'string') {
+          authResult = { ok: true, user: data.user, csrfToken: data.csrfToken };
         } else {
           authResult = {
             ok: false,
@@ -108,6 +116,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (authResult.ok) {
         const u = authResult.user;
+        sessionStorage.setItem('IHC_CSRF_TOKEN', authResult.csrfToken);
          if (u.mustChangePassword && u.role !== 'client') {
           const newPassword = await window.ihcRequirePasswordChange(email, password);
           if (!newPassword) {
@@ -145,9 +154,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // 2) The server did not grant access (or was unreachable): try the
       //    localStorage demo seeds so advertised demo client credentials
-      //    keep working offline / in demo mode.
+      //    keep working offline / in demo mode. This does not create an API
+      //    session, so protected server data remains inaccessible.
       const demoClient = window.portalStore && portalStore.findClientByLogin(email, password);
       if (demoClient) {
+        sessionStorage.removeItem('IHC_CSRF_TOKEN');
         const initials = demoClient.name.split(' ').map(w => w.charAt(0)).join('').slice(0, 2).toUpperCase();
         localStorage.setItem('IHC_USER', JSON.stringify({
           role: portalStore.CLIENT_ROLE,

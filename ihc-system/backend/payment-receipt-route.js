@@ -1,8 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const { sendPaymentReceipt } = require('./emailService');
+const requireIhcAuth = require('./require-ihc-auth');
 
-router.post('/api/payments/receipt', async (req, res) => {
+router.post('/api/payments/receipt', requireIhcAuth(['admin', 'clerk']), async (req, res) => {
   const {
     client, recipientEmail, contractId, amount, paymentDate, method, orNumber, paymentId,
     checkNumber, externalReference, paymentPurpose, paymentType,

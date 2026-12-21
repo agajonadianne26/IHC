@@ -37,7 +37,19 @@ try {
 }
 
 const app = express();
-app.use(cors());
+const allowedOrigins = new Set(
+  String(process.env.CORS_ALLOWED_ORIGINS || 'http://localhost,http://127.0.0.1')
+    .split(',').map(origin => origin.trim()).filter(Boolean)
+);
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    return callback(new Error('Origin is not allowed by CORS.'));
+  },
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  maxAge: 600
+}));
 app.use(express.json());
 const { errorMiddleware } = require('./error-handler');
 app.use(require('./reminders-route'));

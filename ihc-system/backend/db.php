@@ -4,11 +4,12 @@ require_once __DIR__ . '/../php/db-config.php';
 require_once __DIR__ . '/../php/prospect-clients.php';
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Accept');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+$authUser = ihc_require_auth(['admin', 'clerk']);
+ihc_require_csrf();
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['success'=>false,'message'=>'Only POST requests are allowed.']);
@@ -24,6 +25,7 @@ try {
 
     $data = json_decode(file_get_contents('php://input') ?: '', true);
     if (!is_array($data)) throw new RuntimeException('Invalid JSON request.');
+    $data['officerId'] = (string)$authUser['officerId'];
 
     $client = is_array($data['client'] ?? null) ? $data['client'] : [];
     $contract = is_array($data['contract'] ?? null) ? $data['contract'] : [];
