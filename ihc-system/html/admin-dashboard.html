@@ -1900,6 +1900,24 @@
   .ai-num.bad { color: #be123c; }
   .ai-row-error { background: #fff7f8; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+  /* Up/down scroll sa Payment Monitoring Ledger */
+#paymentMonitoringSection .table-scroll {
+  max-height: 65vh;
+  overflow: auto;
+}
+#paymentMonitoringSection .table-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+/* Naiiwan sa taas ang column headers habang nag-i-scroll */
+#paymentMonitoringSection .data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+/* Ipakita agad ang lahat ng accounts, wala nang "View all" */
+#paymentMonitoringSection .ledger-collapsed-row { display: table-row; }
+#paymentMonitoringSection .ledger-toggle-wrap { display: none; }
     </style>
     <link rel="stylesheet" href="../css/soa.css?v=5">
   </head>
