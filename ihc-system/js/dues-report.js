@@ -734,13 +734,8 @@
       for (let n = y - 2; n <= y + 1; n++) html += '<option value="' + n + '"' + (n === y ? ' selected' : '') + '>' + n + '</option>';
       return html;
     };
-    // The period select is the single source of truth for the report period:
-    // "This week" / "This month" / a calendar year, plus an "Exact date"
-    // option that appears only while the date input is set. The month input
-    // chooses WHICH month "This month" means.
-    const reportYearOptions = () => ['<option value="week">This week</option>', '<option value="month" selected>This month</option>']
-      .concat([2024, 2025, 2026, 2027].map(year => '<option value="' + year + '">' + year + '</option>'))
-      .join('');
+    // No period dropdown: the report shows the current calendar month
+    // until a From-To range is chosen (see onRangeChange below).
     const thisMonth = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); };
     const monthRange = (ym) => {
       const [y, m] = ym.split('-').map(Number);
@@ -756,9 +751,8 @@
     
 const state = {
     period: 'month',
-    month: thisMonth(),
-    preDateOption: 'month',
-    selectedDate: '',
+    rangeFrom: '',
+    rangeTo: '',
     from: '',
     to: '',
     includeOverdue: false,
@@ -775,7 +769,6 @@ const state = {
         '<div class="dues-top">' +
           '<div class="dues-bar">' +
             '<span class="dues-range" data-el="range">…</span>' +
-            '<select data-el="reportYear" aria-label="Report period">' + reportYearOptions() + '</select>' +
           '</div>' +
           '<div class="dues-bar">' +
             '<span class="dues-updated" data-el="updated"></span>' +
@@ -786,8 +779,9 @@ const state = {
           '</div>' +
         '</div>' +
         '<div class="dues-bar">' +
-          
-          '<input type="date" data-el="date" aria-label="Filter by date" title="Select exact date">' +
+          '<input type="date" data-el="rangeFrom" aria-label="Filter range from date" title="Range from">' +
+          '<span aria-hidden="true">-</span>' +
+          '<input type="date" data-el="rangeTo" aria-label="Filter range to date" title="Range to">' +
   (o.showClerks ? '<select data-el="officer" aria-label="Clerk"><option value="">All clerks</option></select>' : '') +
           '<select data-el="phase" aria-label="Property phase"><option value="">All phases</option></select>' +
           '<select data-el="perf" aria-label="Payment performance"><option value="">All performance</option><option value="Good">Good payers</option><option value="Fair">Fair</option><option value="Poor">Poor</option><option value="New">New (no history)</option></select>' +
@@ -806,38 +800,16 @@ const state = {
 
     const $ = (n) => root.querySelector('[data-el="' + n + '"]');
     const cols = o.showClerks ? 8 : 7;
-    // The toolbar opens on the current month, so the picker and the period
-    // select agree from the first paint.
-   $('date').value = '';
-    $('date').value = '';
+    $('rangeFrom').value = '';
+    $('rangeTo').value = '';
 
-    // ---- Period select helpers ----------------------------------------
-    const fmtMonthLabel = (ym) => {
-      const [y, m] = String(ym).split('-').map(Number);
-      return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    };
-    const fmtDateLabel = (d) => {
-      const [y, m, dd] = String(d).split('-').map(Number);
-      return new Date(y, m - 1, dd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    };
-    // Adds/updates a dynamic option (used for the exact-date choice) so the
-    // select always describes the period actually being shown.
-    const ensureOption = (value, label) => {
-      const sel = $('reportYear');
-      let opt = sel.querySelector('option[value="' + value + '"]');
-      if (!opt) {
-        opt = document.createElement('option');
-        opt.value = value;
-        sel.appendChild(opt);
-      }
-      opt.textContent = label;
-      opt.disabled = false;
-      sel.value = value;
-      return opt;
-    };
-    const dropOption = (value) => {
-      const opt = $('reportYear').querySelector('option[value="' + value + '"]');
-      if (opt) opt.remove();
+    // Clears the From-To range (state and inputs).
+    const clearRange = () => {
+      state.rangeFrom = '';
+      state.rangeTo = '';
+      const rf = $('rangeFrom'), rt = $('rangeTo');
+      if (rf) rf.value = '';
+      if (rt) rt.value = '';
     };
 
        function filteredRows() {
@@ -975,7 +947,7 @@ const state = {
     }
 
     async function refresh() {
-      if (state.period === 'custom' && (!state.from || !state.to)) {
+      if (state.period === 'custom' && !state.rangeFrom && (!state.from || !state.to)) {
         $('rows').innerHTML = '<tr><td colspan="' + cols + '" class="dues-empty">Choose a From and To date.</td></tr>';
         $('range').textContent = 'Choose dates';
         return;
@@ -994,14 +966,14 @@ const state = {
     _: String(Date.now())
 });
 
-if (state.selectedDate) {
-    qs.set('from', state.selectedDate);
-    qs.set('to', state.selectedDate);
+if (state.rangeFrom && state.rangeTo) {
+    qs.set('from', state.rangeFrom);
+    qs.set('to', state.rangeTo);
 } else if (state.period === 'custom') {
     qs.set('from', state.from);
     qs.set('to', state.to);
 } else if (state.period === 'month') {
-    const r = monthRange(state.month);
+    const r = monthRange(thisMonth());
     qs.set('from', r.from);
     qs.set('to', r.to);
 }
@@ -1086,65 +1058,28 @@ if (state.q) qs.set('q', state.q);
       downloadCsv('dues' + who + '_' + d.period.from + '_to_' + d.period.to + (inc ? '_incl-overdue' : '') + '.csv', L);
     }
 
-   
-
-// Exact date filter — a single day as the report period. Clearing it
-// returns to whatever was selected before (this week / month / a year).
-$('date').addEventListener('change', (e) => {
-    state.selectedDate = e.target.value;
-    if (state.selectedDate) {
-        state.period = 'custom';
-        state.from = state.selectedDate;
-        state.to = state.selectedDate;
-        ensureOption('date', 'Exact date: ' + fmtDateLabel(state.selectedDate));
-    } else {
-        dropOption('date');
-        const back = (state.preDateOption && state.preDateOption !== 'date') ? state.preDateOption : 'month';
-        $('reportYear').value = back;
-        state.from = '';
-        state.to = '';
-        if (back === 'week' || back === 'month') {
-            state.period = back;
-        } else {
-            state.period = 'custom';
-            state.from = back + '-01-01';
-            state.to = back + '-12-31';
-        }
-    }
-    state.page = 1;
-    refresh();
-});
-
-$('reportYear').addEventListener('change', (e) => {
-  const value = e.target.value;
-  if (value === 'date') {
-    // Re-selecting the exact-date option keeps the date already chosen.
-    if (!state.selectedDate) { $('reportYear').value = 'month'; return; }
+// From-To range filter — an arbitrary custom period. Both dates are
+// needed; clearing both returns to the current-month view.
+const onRangeChange = () => {
+  let f = $('rangeFrom').value, t = $('rangeTo').value;
+  if (f && t && f > t) { const x = f; f = t; t = x; $('rangeFrom').value = f; $('rangeTo').value = t; }
+  if (f && t) {
+    state.rangeFrom = f;
+    state.rangeTo = t;
+    state.from = '';
+    state.to = '';
     state.period = 'custom';
-    state.from = state.selectedDate;
-    state.to = state.selectedDate;
-    state.page = 1;
-    refresh();
-    return;
-  }
-  state.selectedDate = '';
-  state.from = '';
-  state.to = '';
-  $('date').value = '';
-  dropOption('date');
-  state.preDateOption = value;
-  if (value === 'week' || value === 'month') {
-    state.period = value;
-  } else if (/^(2024|2025|2026|2027)$/.test(value)) {
-    state.period = 'custom';
-    state.from = value + '-01-01';
-    state.to = value + '-12-31';
+  } else if (!f && !t) {
+    clearRange();
+    state.period = 'month';
   } else {
-    return;
+    return; // only one side chosen yet
   }
   state.page = 1;
   refresh();
-});
+};
+$('rangeFrom').addEventListener('change', onRangeChange);
+$('rangeTo').addEventListener('change', onRangeChange);
 
 // Include overdue filter
 $('overdue').addEventListener('change', (e) => {

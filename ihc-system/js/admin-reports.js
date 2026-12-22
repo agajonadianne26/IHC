@@ -37,7 +37,11 @@
   // November export can never claim to be December.
   const state = {
     period: 'month',
-    month: (function () { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })()
+    month: (function () { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })(),
+    // From-To range (YYYY-MM-DD) when both are set: a custom period that
+    // overrides the week/month selection. Empty = week/month as before.
+    rangeFrom: '',
+    rangeTo: ''
   };
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -100,6 +104,7 @@
     return fmtDate(period.from) + ' \u2013 ' + fmtDate(period.to);
   }
   function localPeriodLabel(period) {
+    if (state.rangeFrom && state.rangeTo) return fmtDate(state.rangeFrom) + ' \u2013 ' + fmtDate(state.rangeTo);
     if (period === 'week') {
       const mon = mondayOf(new Date());
       return fmtDate(mon) + ' \u2013 ' + fmtDate(addDays(mon, 6));
@@ -109,8 +114,10 @@
     return new Date(Number(parts[0]), Number(parts[1]) - 1, 1)
       .toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   }
-  function periodKind() { return state.period === 'week' ? 'Week' : 'Month'; }
+  function rangeActive() { return !!(state.rangeFrom && state.rangeTo); }
+  function periodKind() { return rangeActive() ? 'Range' : state.period === 'week' ? 'Week' : 'Month'; }
   function periodTag(dues) {
+    if (rangeActive()) return state.rangeFrom + '_to_' + state.rangeTo;
     const from = dues && dues.period && dues.period.from ? dues.period.from : localISO(new Date());
     return state.period === 'week' ? from : from.slice(0, 7);
   }
@@ -157,7 +164,11 @@
       includeOverdue: '1',
       _: String(Date.now())
     });
-    if (state.period === 'week') {
+    if (rangeActive()) {
+      qs.set('period', 'custom');
+      qs.set('from', state.rangeFrom);
+      qs.set('to', state.rangeTo);
+    } else if (state.period === 'week') {
       qs.set('period', 'week');
     } else {
       // The chosen month as a date range (past months included).
@@ -286,6 +297,7 @@
     L.push(line(['Company', getCompany()]));
     L.push(line(['Report period', localPeriodLabel(state.period)]));
     L.push(line(['Granularity', forecast.granularity === 'week' ? 'Weekly' : 'Monthly']));
+    if (rangeActive()) L.push(line(['Note', 'Forecast periods are weekly/monthly; the selected date range applies to the dues-based reports.']));
     L.push(line(['Generated', fmtDateTime(new Date())]));
     L.push('');
     L.push(line(['Period', 'Expected (Unpaid Due) (PHP)', 'Actual Collected (PHP)', 'Variance (PHP)', 'Variance %', 'Status']));
@@ -527,30 +539,67 @@
     }
   }
 
-  // This Week / This Month toggle + month picker in the Reports header.
-  // Changing them only updates the label — the workbooks are fetched on
-  // export, so whatever is selected at click time is what gets exported.
+  // This Week / This Month toggle + month picker + From-To range in the
+  // Reports header. Changing them only updates the label — the workbooks
+  // are fetched on export, so whatever is selected at click time is what
+  // gets exported. A complete range overrides week/month; picking week,
+  // month or a month clears the range.
   function bindPeriodControls() {
     const seg = document.getElementById('reportPeriodSeg');
     const monthInput = document.getElementById('reportPeriodMonth');
+    const rangeFrom = document.getElementById('reportRangeFrom');
+    const rangeTo = document.getElementById('reportRangeTo');
+    const clearRange = () => {
+      state.rangeFrom = '';
+      state.rangeTo = '';
+      if (rangeFrom) rangeFrom.value = '';
+      if (rangeTo) rangeTo.value = '';
+    };
+    const markSeg = () => {
+      if (!seg) return;
+      seg.querySelectorAll('button[data-period]').forEach(x => {
+        x.classList.toggle('on', !rangeActive() && x.dataset.period === state.period);
+      });
+    };
     if (monthInput) {
       monthInput.value = state.month;
       monthInput.addEventListener('change', () => {
         if (!monthInput.value) return;
+        clearRange();
         state.month = monthInput.value;
         state.period = 'month';
-        if (seg) {
-          seg.querySelectorAll('button[data-period]').forEach(x => {
-            x.classList.toggle('on', x.dataset.period === 'month');
-          });
-        }
+        markSeg();
         setLabel(localPeriodLabel(state.period));
       });
     }
+    const onRangeChange = () => {
+      let f = rangeFrom ? rangeFrom.value : '', t = rangeTo ? rangeTo.value : '';
+      if (f && t && f > t) {
+        const x = f; f = t; t = x;
+        if (rangeFrom) rangeFrom.value = f;
+        if (rangeTo) rangeTo.value = t;
+      }
+      if (f && t) {
+        state.rangeFrom = f;
+        state.rangeTo = t;
+        markSeg();
+        if (monthInput) monthInput.hidden = true;
+        setLabel(localPeriodLabel(state.period));
+      } else if (!f && !t) {
+        clearRange();
+        markSeg();
+        if (monthInput) monthInput.hidden = state.period !== 'month';
+        setLabel(localPeriodLabel(state.period));
+      }
+      // One side only: wait for the second date, keep the current label.
+    };
+    if (rangeFrom) rangeFrom.addEventListener('change', onRangeChange);
+    if (rangeTo) rangeTo.addEventListener('change', onRangeChange);
     if (!seg) return;
     seg.querySelectorAll('button[data-period]').forEach(btn => {
       btn.classList.toggle('on', btn.dataset.period === state.period);
       btn.addEventListener('click', () => {
+        clearRange();
         state.period = btn.dataset.period === 'week' ? 'week' : 'month';
         seg.querySelectorAll('button[data-period]').forEach(x => {
           x.classList.toggle('on', x.dataset.period === state.period);
@@ -577,6 +626,8 @@
     opts = options || {};
     state.period = 'month';
     state.month = (function () { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })();
+    state.rangeFrom = '';
+    state.rangeTo = '';
     syncPeriodButtons();
     bind();
     bindPeriodControls();
