@@ -320,6 +320,8 @@
     .imp-review input.w-date { min-width: 128px; }
     .imp-review tr.imp-dirty td { background: #fffbeb; }
     .imp-batches { min-width: 900px; }
+    .imp-batch-scroll-bottom { scrollbar-width: none; }
+    .imp-batch-scroll-bottom::-webkit-scrollbar { display: none; }
     .imp-btn-sm { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-size: 11px; font-weight: 600; cursor: pointer; margin-right: 4px; font-family: inherit; }
     .imp-btn-sm.danger { border-color: #fecaca; color: #b91c1c; }
     .imp-btn-sm.ok { border-color: #a7f3d0; color: #065f46; }
@@ -3283,7 +3285,10 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
               </div>
             </div>
             <div class="imp-pad">
-              <div class="table-scroll">
+              <div class="table-scroll table-scroll-top" id="impBatchScrollTop" role="region" aria-label="Scroll import batches horizontally" tabindex="0">
+                <div id="impBatchScrollSpacer" aria-hidden="true"></div>
+              </div>
+              <div class="table-scroll imp-batch-scroll-bottom" id="impBatchScroll">
                 <table class="data-table imp-table imp-batches">
                   <thead>
                     <tr><th>Batch</th><th>File</th><th>Accounts</th><th>Total Balance</th><th>Collected</th><th>Status</th><th></th></tr>
@@ -3303,7 +3308,10 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
                     <button class="imp-btn-sm" id="impReviewClose" type="button" style="height:34px;">Close</button>
                   </div>
                 </div>
-                <div class="table-scroll">
+                <div class="table-scroll table-scroll-top" id="impReviewScrollTop" role="region" aria-label="Scroll imported account review horizontally" tabindex="0">
+                  <div id="impReviewScrollSpacer" aria-hidden="true"></div>
+                </div>
+                <div class="table-scroll imp-batch-scroll-bottom" id="impReviewScroll">
                   <table class="data-table imp-table imp-review">
                     <thead>
                       <tr>
@@ -3315,6 +3323,16 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
                     </thead>
                     <tbody id="impReviewBody"></tbody>
                   </table>
+                </div>
+                <div id="impUpdateReview" hidden style="margin-top:16px;">
+                  <h4 style="margin:0 0 8px;">Accounts updated by this file</h4>
+                  <p class="imp-sub" style="margin:0 0 8px;">Before → after values recorded when the import ran.</p>
+                  <div class="table-scroll">
+                    <table class="data-table imp-table" style="min-width:760px;">
+                      <thead><tr><th>Contract</th><th>Balance</th><th>Monthly</th><th>Start date</th><th>Payment</th></tr></thead>
+                      <tbody id="impUpdateReviewBody"></tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             </div>
@@ -7602,7 +7620,10 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
             + (skippedN ? '<span class="imp-sub"><button type="button" class="imp-link" data-act="skipped" data-id="' + b.batchId + '">' + skippedN + ' not imported — see why</button></span>'
               : '<span class="imp-sub" style="color:#065f46;">all rows imported</span>')
           : b.contracts + '<span class="imp-sub">row count not recorded (older batch)</span>';
-        const badge = pending
+        const undone = b.status === 'UNDONE';
+        const badge = undone
+          ? '<span class="status-badge"><span class="dot"></span>Undone</span><span class="imp-sub">' + escapeHtml(String(b.undoneAt || '').slice(0, 16)) + '</span>'
+          : pending
           ? '<span class="status-badge due-soon"><span class="dot"></span>For Verification</span>'
           : '<span class="status-badge paid"><span class="dot"></span>Confirmed</span><span class="imp-sub">' + escapeHtml(String(b.confirmedAt || '').slice(0, 16)) + '</span>';
         const needsN = Number(b.needsMonthly) || 0;
@@ -7610,7 +7631,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
           ? '<span class="imp-chip warn" title="These accounts have no monthly amount yet, so they are not in any dues list. They stay editable even after the batch is confirmed.">'
             + needsN + ' need monthly</span>'
           : '';
-        const actions = '<button type="button" class="imp-btn-sm" data-act="review" data-id="' + b.batchId + '">' + (pending ? 'Review / Edit' : 'View') + '</button>'
+        const actions = '<button type="button" class="imp-btn-sm" data-act="review" data-id="' + b.batchId + '">' + (pending ? 'Review / Edit' : 'View details') + '</button>'
           + (pending
             ? '<button type="button" class="imp-btn-sm ok" data-act="confirm" data-id="' + b.batchId + '">Confirm</button>'
               + '<button type="button" class="imp-btn-sm danger" data-act="undo" data-id="' + b.batchId + '">Undo</button>'
@@ -7625,6 +7646,19 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
           + '<td style="white-space:nowrap;">' + actions + '</td>'
           + '</tr>';
       }).join('');
+      impSyncBatchScroll();
+    }
+
+    function impSyncBatchScroll() {
+      const top = document.getElementById('impBatchScrollTop');
+      const spacer = document.getElementById('impBatchScrollSpacer');
+      const bottom = document.getElementById('impBatchScroll');
+      const table = bottom && bottom.querySelector('table');
+      if (!top || !spacer || !bottom || !table) return;
+      const width = table.scrollWidth;
+      spacer.style.width = width + 'px';
+      top.hidden = width <= bottom.clientWidth;
+      top.scrollLeft = bottom.scrollLeft;
     }
 
     async function impOpenReview(batchId, mode) {
@@ -7648,7 +7682,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       } else {
         try {
           const res = await impApi({ action: 'batch_accounts', batchId });
-          impReview = { batchId, status: res.batch.status, mode: 'accounts', accounts: res.accounts || [] };
+          impReview = { batchId, status: res.batch.status, mode: 'accounts', accounts: res.accounts || [], updates: res.updates || [] };
         } catch (err) {
           showToast(escapeHtml(err.message), 'info');
           return;
@@ -7657,6 +7691,20 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       document.getElementById('impReviewSearch').value = '';
       impReview.needsOnly = false;
       document.getElementById('impReviewNeedsMonthly').hidden = mode === 'skipped';
+      const updatePanel = document.getElementById('impUpdateReview');
+      updatePanel.hidden = mode === 'skipped' || !impReview.updates || !impReview.updates.length;
+      if (!updatePanel.hidden) {
+        const moneyChange = (x) => x == null ? '—' : formatPHP(Number(x));
+        const valueChange = (before, after) => escapeHtml(before == null || before === '' ? '—' : before) + ' → ' + escapeHtml(after == null || after === '' ? '—' : after);
+        document.getElementById('impUpdateReviewBody').innerHTML = impReview.updates.map(u => {
+          const before = u.before || {}, after = u.after || {};
+          return '<tr><td><strong>CON-' + Number(u.contractId) + '</strong></td>'
+            + '<td>' + valueChange(moneyChange(before.balance), moneyChange(after.balance)) + '</td>'
+            + '<td>' + valueChange(moneyChange(before.monthly), moneyChange(after.monthly)) + '</td>'
+            + '<td>' + valueChange(before.startDate, after.startDate) + '</td>'
+            + '<td>' + (u.paymentAdded ? 'Imported payment added' : 'No payment added') + '</td></tr>';
+        }).join('');
+      }
       panel.hidden = false;
       impRenderReview();
       panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -7755,6 +7803,7 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         ? list.map(a => impReviewRow(a, isEditable(a))).join('')
         : '<tr><td colspan="17" style="text-align:center;padding:18px;color:var(--text-muted);">'
           + (onlyNeeds ? 'No account here still needs a monthly amount.' : 'No accounts match.') + '</td></tr>';
+      impSyncReviewScroll();
       const title = document.getElementById('impReviewTitle');
       if (impReview.mode === 'skipped') {
         title.textContent = 'Batch #' + impReview.batchId + ' — ' + impReview.accounts.length + ' row(s) not imported'
@@ -7762,8 +7811,21 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
       } else {
         title.textContent = 'Batch #' + impReview.batchId + ' — ' + impReview.accounts.length + ' account(s)'
           + (nNeeds ? ' • ' + nNeeds + ' still need a monthly amount' : '')
-          + (batchEditable ? ' • edit a row, then Save it' : ' • confirmed (read-only except “needs monthly”)');
+          + (impReview.status === 'UNDONE' ? ' • undone (historical details)'
+            : batchEditable ? ' • edit a row, then Save it' : ' • confirmed (read-only except “needs monthly”)');
       }
+    }
+
+    function impSyncReviewScroll() {
+      const top = document.getElementById('impReviewScrollTop');
+      const spacer = document.getElementById('impReviewScrollSpacer');
+      const bottom = document.getElementById('impReviewScroll');
+      const table = bottom && bottom.querySelector('table');
+      if (!top || !spacer || !bottom || !table) return;
+      const width = table.scrollWidth;
+      spacer.style.width = width + 'px';
+      top.hidden = width <= bottom.clientWidth || document.getElementById('impReview').hidden;
+      top.scrollLeft = bottom.scrollLeft;
     }
 
     async function impSaveReviewRow(tr) {
@@ -7803,7 +7865,21 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         if (!(await ihcConfirm('Confirm batch #' + batchId + '?\n\nAfter confirming, these accounts are FINAL: they can no longer be edited here and the batch can no longer be undone. Automated reminders will start for accounts with contact details.', { title: 'Confirm batch', okText: 'Confirm batch' }))) return;
       }
       if (act === 'undo') {
-        if (!(await ihcConfirm('Undo batch #' + batchId + '?\n\nAll accounts, imported payments and units created by this import will be removed, as if it never happened. You can upload the corrected Excel again afterwards.', { title: 'Undo batch', okText: 'Undo batch', danger: true }))) return;
+        try {
+          const check = await impApi({ action: 'undo_preview', batchId });
+          const preview = check.preview || {};
+          const names = (preview.created || []).map(a => 'CON-' + a.contractId + ' — ' + a.clientName);
+          const summary = 'New accounts removed: ' + names.length + '\nExisting accounts restored: ' + (preview.restoredCount || 0)
+            + (names.length ? '\n\nAccounts removed:\n' + names.slice(0, 12).join('\n') + (names.length > 12 ? '\n… and ' + (names.length - 12) + ' more' : '') : '');
+          if (preview.blocked && preview.blocked.length) {
+            await ihcConfirm('Undo is blocked for batch #' + batchId + ':\n\n' + preview.blocked.join('\n') + '\n\n' + summary, { title: 'Undo impact', okText: 'Close' });
+            return;
+          }
+          if (!(await ihcConfirm('Undo impact for batch #' + batchId + ':\n\n' + summary + '\n\nImported payments and units created by this batch will also be removed/restored.', { title: 'Review undo impact', okText: 'Undo batch', danger: true }))) return;
+        } catch (err) {
+          showToast(escapeHtml(err.message), 'info');
+          return;
+        }
       }
       try {
         const res = await impApi({ action: act === 'confirm' ? 'confirm_batch' : 'undo_batch', batchId });
@@ -7931,6 +8007,24 @@ html[data-theme="dark"] .amount-due[style*="065f46"] { color: #6ee7b7 !important
         if (act === 'skipped-review') { impOpenReview(Number(btn.dataset.id), 'skipped'); return; }
         impBatchAction(act, Number(btn.dataset.id));
       });
+      const batchTop = document.getElementById('impBatchScrollTop');
+      const batchBottom = document.getElementById('impBatchScroll');
+      batchTop.addEventListener('scroll', () => {
+        if (batchBottom.scrollLeft !== batchTop.scrollLeft) batchBottom.scrollLeft = batchTop.scrollLeft;
+      });
+      batchBottom.addEventListener('scroll', () => {
+        if (batchTop.scrollLeft !== batchBottom.scrollLeft) batchTop.scrollLeft = batchBottom.scrollLeft;
+      });
+      window.addEventListener('resize', impSyncBatchScroll);
+      const reviewTop = document.getElementById('impReviewScrollTop');
+      const reviewBottom = document.getElementById('impReviewScroll');
+      reviewTop.addEventListener('scroll', () => {
+        if (reviewBottom.scrollLeft !== reviewTop.scrollLeft) reviewBottom.scrollLeft = reviewTop.scrollLeft;
+      });
+      reviewBottom.addEventListener('scroll', () => {
+        if (reviewTop.scrollLeft !== reviewBottom.scrollLeft) reviewTop.scrollLeft = reviewBottom.scrollLeft;
+      });
+      window.addEventListener('resize', impSyncReviewScroll);
       document.getElementById('impReviewBody').addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-act="save"]');
         if (btn) impSaveReviewRow(btn.closest('tr[data-id]'));

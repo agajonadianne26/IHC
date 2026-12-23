@@ -1190,7 +1190,7 @@ try {
 
     // An admin imports on behalf of a clerk; a clerk imports their own rows.
     if ($isAdminActor) {
-       if (!in_array($action, ['preview', 'commit', 'batch_accounts', 'update_account'], true)) {
+       if (!in_array($action, ['preview', 'commit', 'batch_accounts', 'update_account', 'undo_preview'], true)) {
             imp_fail('That action is available only from the assigned clerk dashboard.', 403);
         }
         $officer = imp_target_clerk($pdo, trim((string)($data['targetOfficerId'] ?? '')));
@@ -1236,7 +1236,7 @@ try {
 
     // ---- Import batches: review / edit / undo / confirm ----------------
     if ($action === 'batches') {
-        $st = $pdo->prepare("SELECT * FROM import_batches WHERE officer_id = ? AND status <> 'UNDONE' ORDER BY id DESC");
+        $st = $pdo->prepare("SELECT * FROM import_batches WHERE officer_id = ? ORDER BY id DESC LIMIT 100");
         $st->execute([$officerId]);
         // Accounts still flagged needs_monthly — the clerk needs to see which
         // batch holds them (they stay editable even after the batch is confirmed).
@@ -1255,6 +1255,7 @@ try {
             'totalCollected' => (float)$b['total_collected'],
             'createdAt' => (string)$b['created_at'],
             'confirmedAt' => $b['confirmed_at'],
+            'undoneAt' => $b['undone_at'] ?? null,
             'fileRows' => $b['file_rows'] !== null ? (int)$b['file_rows'] : null,
             'alreadyRows' => (int)($b['already_rows'] ?? 0),
             'updated' => (int)($b['updated_count'] ?? 0),
@@ -1270,7 +1271,65 @@ try {
         $st = $pdo->prepare('SELECT * FROM contracts WHERE import_batch_id = ? ORDER BY client_name, id');
         $st->execute([(int)$batch['id']]);
         $accounts = array_map(fn($c) => imp_account_view($pdo, $c), $st->fetchAll());
-        echo json_encode(['success' => true, 'batch' => ['batchId' => (int)$batch['id'], 'status' => $batch['status']], 'accounts' => $accounts]);
+        // Import audit captures the exact values before and after each Excel update.
+        $updates = [];
+        try {
+            $audit = $pdo->query("SELECT details FROM audit_logs WHERE action = 'contracts.import_updated' ORDER BY id DESC LIMIT 500")->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($audit as $detailsJson) {
+                $details = json_decode((string)$detailsJson, true);
+                if ((int)($details['batchId'] ?? 0) === (int)$batch['id']) {
+                    $updates = is_array($details['accounts'] ?? null) ? $details['accounts'] : [];
+                    break;
+                }
+            }
+        } catch (Throwable $e) { /* older databases may not have the audit table */ }
+        if (!$updates) {
+            $us = $pdo->prepare('SELECT contract_id, before_json FROM import_batch_updates WHERE batch_id = ? ORDER BY id');
+            $us->execute([(int)$batch['id']]);
+            foreach ($us->fetchAll() as $u) {
+                $before = json_decode((string)$u['before_json'], true) ?: [];
+                $cid = (int)$u['contract_id'];
+                $now = $pdo->prepare('SELECT * FROM contracts WHERE id = ? LIMIT 1');
+                $now->execute([$cid]);
+                $current = $now->fetch();
+                $updates[] = [
+                    'contractId' => $cid,
+                    'before' => ['balance' => (float)($before['opening_balance'] ?? 0), 'monthly' => (float)($before['monthly_amortization'] ?? 0), 'startDate' => $before['start_date'] ?? ''],
+                    'after' => $current ? ['balance' => (float)$current['opening_balance'], 'monthly' => (float)($current['monthly_amortization'] ?? 0), 'startDate' => $current['start_date']] : [],
+                ];
+            }
+        }
+        echo json_encode(['success' => true, 'batch' => ['batchId' => (int)$batch['id'], 'status' => $batch['status']], 'accounts' => $accounts, 'updates' => $updates]);
+        exit;
+    }
+
+    if ($action === 'undo_preview') {
+        $batch = imp_batch($pdo, (int)($data['batchId'] ?? 0), $officerId);
+        if ($batch['status'] !== 'FOR_VERIFICATION') imp_fail('Only batches still "For Verification" can be undone.', 409);
+        $batchId = (int)$batch['id'];
+        $created = $pdo->prepare('SELECT id, client_name FROM contracts WHERE import_batch_id = ? ORDER BY client_name');
+        $created->execute([$batchId]);
+        $newAccounts = $created->fetchAll();
+        $updated = $pdo->prepare('SELECT DISTINCT contract_id FROM import_batch_updates WHERE batch_id = ?');
+        $updated->execute([$batchId]);
+        $updatedIds = array_map('intval', $updated->fetchAll(PDO::FETCH_COLUMN));
+        $touched = array_values(array_unique(array_merge(array_map(fn($r) => (int)$r['id'], $newAccounts), $updatedIds)));
+        $blocked = [];
+        if ($touched) {
+            $ph = implode(',', array_fill(0, count($touched), '?'));
+            $later = $pdo->prepare("SELECT DISTINCT u.batch_id FROM import_batch_updates u JOIN import_batches b ON b.id = u.batch_id
+                                    WHERE u.contract_id IN ($ph) AND u.batch_id > ? AND b.status <> 'UNDONE' ORDER BY u.batch_id");
+            $later->execute(array_merge($touched, [$batchId]));
+            $laterIds = array_map('intval', $later->fetchAll(PDO::FETCH_COLUMN));
+            if ($laterIds) $blocked[] = 'Undo newer batch(es) first: #' . implode(', #', $laterIds) . '.';
+            $activity = imp_post_import_activity($pdo, $touched);
+            if ($activity) $blocked[] = implode('; ', $activity) . ' recorded after import.';
+        }
+        echo json_encode(['success' => true, 'preview' => [
+            'created' => array_map(fn($r) => ['contractId' => (int)$r['id'], 'clientName' => (string)$r['client_name']], $newAccounts),
+            'restoredCount' => count($updatedIds),
+            'blocked' => $blocked,
+        ]]);
         exit;
     }
 
