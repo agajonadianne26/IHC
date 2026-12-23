@@ -1154,11 +1154,12 @@ try {
         $params = [];
         $targetFilter = trim((string)($data['targetOfficerId'] ?? ''));
         if ($targetFilter !== '') { $where = ' WHERE officer_id = ?'; $params[] = $targetFilter; }
-        $st = $pdo->prepare('SELECT * FROM import_history' . $where . ' ORDER BY id DESC LIMIT ' . $limit);
+        $st = $pdo->prepare('SELECT *, (SELECT status FROM import_batches WHERE id = import_history.batch_id) AS batch_status FROM import_history' . $where . ' ORDER BY id DESC LIMIT ' . $limit);
         $st->execute($params);
         $rows = array_map(fn($h) => [
             'id' => (int)$h['id'],
             'batchId' => $h['batch_id'] !== null ? (int)$h['batch_id'] : null,
+            'batchStatus' => (string)($h['batch_status'] ?? ''),
             'actorId' => (string)$h['actor_id'],
             'actorName' => (string)$h['actor_name'],
             'actorRole' => (string)$h['actor_role'],
@@ -1189,7 +1190,7 @@ try {
 
     // An admin imports on behalf of a clerk; a clerk imports their own rows.
     if ($isAdminActor) {
-        if (!in_array($action, ['preview', 'commit'], true)) {
+       if (!in_array($action, ['preview', 'commit', 'batch_accounts', 'update_account'], true)) {
             imp_fail('That action is available only from the assigned clerk dashboard.', 403);
         }
         $officer = imp_target_clerk($pdo, trim((string)($data['targetOfficerId'] ?? '')));
@@ -1373,6 +1374,10 @@ try {
             if ($e instanceof PDOException && (int)($e->errorInfo[1] ?? 0) === 1062) imp_fail('Another unit already uses that address.', 409);
             throw $e;
         }
+
+        imp_audit($pdo, 'contracts.import_edited', $actorId, $actorName,
+    ['batchId' => (int)$batch['id'], 'contractId' => $contractId, 'fields' => $f]);
+
 
         $st = $pdo->prepare('SELECT * FROM contracts WHERE id = ? LIMIT 1');
         $st->execute([$contractId]);

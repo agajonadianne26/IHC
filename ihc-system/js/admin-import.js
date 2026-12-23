@@ -145,7 +145,7 @@
           '</div>' +
           '<div class="table-scroll">' +
             '<table class="data-table">' +
-              '<thead><tr><th>Date</th><th>File</th><th>Clerk</th><th>Imported</th><th>Updated</th><th>Skipped</th><th>Rejected</th><th>Payments</th><th>Balance</th><th>Status</th><th>Imported by</th></tr></thead>' +
+              '<thead><tr><th>Date</th><th>File</th><th>Clerk</th><th>Imported</th><th>Updated</th><th>Skipped</th><th>Rejected</th><th>Payments</th><th>Balance</th><th>Status</th><th>Imported by</th><th>Action</th></tr></thead>' +
               '<tbody id="aiHistoryBody"><tr><td colspan="11" class="ai-empty">Loading history…</td></tr></tbody>' +
             '</table>' +
           '</div>' +
@@ -199,6 +199,12 @@
       host.querySelector('#aiCancel').addEventListener('click', resetPreview);
       host.querySelector('#aiCommit').addEventListener('click', commit);
       host.querySelector('#aiHistoryRefresh').addEventListener('click', loadHistory);
+      host.querySelector('#aiHistoryBody').addEventListener('click', function (e) {
+  var btn = e.target.closest('[data-review]');
+  if (!btn) return;
+  var h = state.history.filter(function (x) { return String(x.id) === btn.getAttribute('data-review'); })[0];
+  if (h) openReview(h);
+});
     }
 
     function syncTemplate() {
@@ -259,8 +265,9 @@
           '<td><span class="ai-num bad">' + h.rejected + '</span></td>' +
           '<td>' + h.payments + '</td>' +
           '<td>' + php(h.totalBalance) + '</td>' +
-          '<td>' + esc(h.status) + '</td>' +
+          '<td>' + esc(h.batchStatus || h.status) + '</td>' +
           '<td>' + esc(h.actorName) + '<div class="ai-sub">' + esc(h.actorRole) + '</div></td>' +
+          '<td>' + (h.batchId && h.batchStatus !== 'UNDONE' ? '<button type="button" class="btn-secondary" data-review="' + h.id + '">Review</button>' : '') + '</td>' +
         '</tr>';
       }).join('');
     }
@@ -761,7 +768,76 @@
         }
       });
     }
+function openReview(h) {
+  var old = host.querySelector('#aiReview');
+  if (old) old.remove();
+  var box = document.createElement('div');
+  box.id = 'aiReview';
+  box.className = 'modal-overlay visible';
+  box.innerHTML = '<div class="inv-modal" style="max-width:900px;">' +
+    '<div class="inv-modal-head"><h3>Batch #' + h.batchId + ' · ' + esc(h.officerName) + '</h3>' +
+    '<button type="button" class="inv-modal-close">&times;</button></div>' +
+    '<div class="inv-modal-body"></div></div>';
+  host.appendChild(box);
+  var body = box.querySelector('.inv-modal-body');
+  box.querySelector('.inv-modal-close').onclick = function () { box.remove(); };
 
+  function call(data) {
+    return api(Object.assign({ targetOfficerId: h.officerId }, data));
+  }
+
+  function list() {
+    body.textContent = 'Loading…';
+    call({ action: 'batch_accounts', batchId: h.batchId }).then(function (res) {
+      if (!res.accounts.length) { body.textContent = 'No new accounts in this batch.'; return; }
+      var open = res.batch.status === 'FOR_VERIFICATION';
+      body.innerHTML = '<div class="table-scroll"><table class="data-table" style="min-width:700px;">' +
+        '<thead><tr><th>Buyer</th><th>Property</th><th>Balance</th><th>Monthly</th><th>First due</th><th></th></tr></thead><tbody>' +
+        res.accounts.map(function (a, i) {
+          return '<tr><td>' + esc(a.clientName) + '</td><td>' + esc(a.propertyAddress) + '</td><td>' + php(a.balance) +
+            '</td><td>' + php(a.monthly) + '</td><td>' + esc(a.firstDue) + '</td><td>' +
+            (open || a.needsMonthly ? '<button type="button" class="btn-secondary" data-i="' + i + '">Edit</button>' : 'Locked') +
+            '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+      body.querySelectorAll('[data-i]').forEach(function (b) {
+        b.onclick = function () { form(res.accounts[b.getAttribute('data-i')]); };
+      });
+    }).catch(function (err) { body.textContent = err.message; });
+  }
+
+  function form(a) {
+    var fields = [['clientName', 'Buyer name'], ['project', 'Project'], ['phase', 'Phase'], ['block', 'Block'],
+      ['lot', 'Lot'], ['balance', 'Balance', 'number'], ['monthly', 'Monthly', 'number'],
+      ['firstDue', 'First due', 'date'], ['email', 'Email', 'email'], ['phone', 'Cellphone']];
+    body.innerHTML = '<div class="inv-form-grid">' + fields.map(function (f) {
+      return '<div class="inv-form-group"><label>' + f[1] + '</label><input data-f="' + f[0] + '" type="' +
+        (f[2] || 'text') + '" step="0.01" value="' + esc(a[f[0]]) + '"></div>';
+    }).join('') + '</div><p class="ai-status" role="status"></p>' +
+      '<button type="button" class="btn-cancel-inv">Back</button> <button type="button" class="btn-save-inv">Save</button>';
+
+    var save = body.querySelector('.btn-save-inv');
+    var msg = body.querySelector('.ai-status');
+    body.querySelector('.btn-cancel-inv').onclick = list;
+    save.onclick = function () {
+      var changed = {};
+      body.querySelectorAll('[data-f]').forEach(function (input) {
+        if (input.value !== input.defaultValue) changed[input.getAttribute('data-f')] = input.value;
+      });
+      save.disabled = true;
+      call({ action: 'update_account', contractId: a.contractId, fields: changed }).then(function (res) {
+        toast(res.message);
+        if (onImported) onImported({ clerkIds: [String(h.officerId)] });
+        list();
+      }).catch(function (err) {
+        msg.textContent = err.message;
+        msg.className = 'ai-status error';
+        save.disabled = false;
+      });
+    };
+  }
+
+  list();
+}
     render();
     return {
       refresh: function () {
