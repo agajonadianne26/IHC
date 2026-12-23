@@ -2,11 +2,11 @@
 /**
  * Generates the blank collection-officer workbook and streams a fresh copy as
  * a download. The output replicates docs/monthly_template_updated.xlsx (sheet
- * "sample", its exact 43-column header row — A..AC plus the single AR block in
- * AD..AQ, the previous-month block removed — styles, column widths, frozen/
- * filtered view) but is built in memory from embedded definition — no source
- * file and no ZipArchive extension are needed. Stale external-link caches are
- * intentionally omitted.
+ * "sample", its header row — A..AC plus the single AR block in AD..AP, the
+ * previous-month block removed, and full-year JAN..DEC PROJECTION columns in
+ * AQ..BB — styles, column widths, frozen/filtered view) but is built in
+ * memory from embedded definition — no source file and no ZipArchive
+ * extension are needed. Stale external-link caches are intentionally omitted.
  */
 
 declare(strict_types=1);
@@ -65,8 +65,9 @@ function ihc_xl_zip(array $files): string {
 
 /** Exact row-4 cells of the source template: [cellRef, styleIndex, value, kind]
  *  where kind is empty|numeric|string. Mirrors docs/monthly_template_updated.xlsx
- *  (43 columns A..AQ: no CONT PAYT / REMARKS and no previous-month AR block;
- *  the single cutoff AR block sits in AD..AQ). */
+ *  (54 columns A..BB: no CONT PAYT / REMARKS and no previous-month AR block;
+ *  the single cutoff AR block sits in AD..AP and the full-year projection
+ *  columns JAN..DEC PROJECTION sit in AQ..BB). */
 function ihc_template_cells(): array {
     return [
         ['A4', 7, '', 'empty'],
@@ -111,7 +112,18 @@ function ihc_template_cells(): array {
         ['AN4', 15, "ADVANCE", 'string'],
         ['AO4', 15, "W/ PAYMENT", 'string'],
         ['AP4', 15, "DEC AGING", 'string'],
-        ['AQ4', 23, "DEC PROJECTION", 'string'],
+        ['AQ4', 23, "JAN PROJECTION", 'string'],
+        ['AR4', 23, "FEB PROJECTION", 'string'],
+        ['AS4', 23, "MAR PROJECTION", 'string'],
+        ['AT4', 23, "APR PROJECTION", 'string'],
+        ['AU4', 23, "MAY PROJECTION", 'string'],
+        ['AV4', 23, "JUN PROJECTION", 'string'],
+        ['AW4', 23, "JUL PROJECTION", 'string'],
+        ['AX4', 23, "AUG PROJECTION", 'string'],
+        ['AY4', 23, "SEP PROJECTION", 'string'],
+        ['AZ4', 23, "OCT PROJECTION", 'string'],
+        ['BA4', 23, "NOV PROJECTION", 'string'],
+        ['BB4', 23, "DEC PROJECTION", 'string'],
     ];
 }
 
@@ -133,12 +145,24 @@ function ihc_template_summary_cells(): array {
         ['AF3', 6, 'formula', 'SUBTOTAL(9,AF5:AF1048576)', '0'],
         ['AL3', 25, 'error', 'AVERAGE(AL5:AL1048576)', '#DIV/0!'],
         ['AQ3', 1, 'formula', 'SUBTOTAL(9,AQ5:AQ1048576)', '0'],
+        ['AR3', 1, 'formula', 'SUBTOTAL(9,AR5:AR1048576)', '0'],
+        ['AS3', 1, 'formula', 'SUBTOTAL(9,AS5:AS1048576)', '0'],
+        ['AT3', 1, 'formula', 'SUBTOTAL(9,AT5:AT1048576)', '0'],
+        ['AU3', 1, 'formula', 'SUBTOTAL(9,AU5:AU1048576)', '0'],
+        ['AV3', 1, 'formula', 'SUBTOTAL(9,AV5:AV1048576)', '0'],
+        ['AW3', 1, 'formula', 'SUBTOTAL(9,AW5:AW1048576)', '0'],
+        ['AX3', 1, 'formula', 'SUBTOTAL(9,AX5:AX1048576)', '0'],
+        ['AY3', 1, 'formula', 'SUBTOTAL(9,AY5:AY1048576)', '0'],
+        ['AZ3', 1, 'formula', 'SUBTOTAL(9,AZ5:AZ1048576)', '0'],
+        ['BA3', 1, 'formula', 'SUBTOTAL(9,BA5:BA1048576)', '0'],
+        ['BB3', 1, 'formula', 'SUBTOTAL(9,BB5:BB1048576)', '0'],
     ];
 }
 
 function ihc_generate_template(): string {
     // Optional ?month=1..12&year=YYYY selects the cutoff (the AR block in
-    // AD..AQ). Defaults to today's month.
+    // AD..AP). Defaults to today's month. The JAN..DEC PROJECTION columns
+    // (AQ..BB) are fixed full-year columns, never relabelled.
     $m = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('n');
     $y = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
     if ($m < 1 || $m > 12) $m = (int)date('n');
@@ -157,7 +181,6 @@ function ihc_generate_template(): string {
         'Actual due December'             => "Actual due $cm",
         'Total Due December'              => "Total Due $cm",
         'DEC AGING'                       => "$cs AGING",
-        'DEC PROJECTION'                  => "$cs PROJECTION",
     ];
 
     $cells = '';
@@ -192,19 +215,20 @@ function ihc_generate_template(): string {
     $sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
         . ' xmlns:xr="http://schemas.openxmlformats.org/spreadsheetml/2016/revision">'
-        . '<dimension ref="A2:AQ4"/>'
+        . '<dimension ref="A2:BB4"/>'
         . '<sheetViews><sheetView tabSelected="1" zoomScale="70" zoomScaleNormal="70" workbookViewId="0">'
         . '<pane ySplit="4" topLeftCell="A7" activePane="bottomLeft" state="frozen"/>'
         . '<selection pane="bottomLeft" activeCell="AF20" sqref="AF20"/>'
         . '</sheetView></sheetViews>'
         . '<sheetFormatPr defaultRowHeight="13.8"/>'
-        . gzuncompress(base64_decode(IHC_TEMPLATE_COLS_B64))
+        . str_replace('</cols>', '<col min="44" max="54" width="15" customWidth="1"/></cols>',
+                      gzuncompress(base64_decode(IHC_TEMPLATE_COLS_B64)))
         . '<sheetData>'
         . '<row r="2">' . $summary['2'] . '</row>'
         . '<row r="3">' . $summary['3'] . '</row>'
-        . '<row r="4" spans="1:43" ht="41.4">' . $cells . '</row>'
+        . '<row r="4" spans="1:54" ht="41.4">' . $cells . '</row>'
         . '</sheetData>'
-        . '<autoFilter ref="A4:AQ1392" xr:uid="{00000000-0009-0000-0000-000000000000}"/>'
+        . '<autoFilter ref="A4:BB1392" xr:uid="{00000000-0009-0000-0000-000000000000}"/>'
         . '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
         . '</worksheet>';
 
