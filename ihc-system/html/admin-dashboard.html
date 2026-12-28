@@ -1927,6 +1927,21 @@
 /* Ipakita agad ang lahat ng accounts, wala nang "View all" */
 #paymentMonitoringSection .ledger-collapsed-row { display: table-row; }
 #paymentMonitoringSection .ledger-toggle-wrap { display: none; }
+/* Up/down scroll sa Property Inventory */
+.view[data-view="properties"] .table-scroll {
+  max-height: 65vh;
+  overflow: auto;
+}
+.view[data-view="properties"] .table-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+/* Naiiwan sa taas ang column headers habang nag-i-scroll */
+.view[data-view="properties"] .data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
     </style>
     <link rel="stylesheet" href="../css/soa.css?v=5">
   </head>
