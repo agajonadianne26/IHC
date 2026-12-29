@@ -1942,6 +1942,21 @@
   top: 0;
   z-index: 2;
 }
+/* Up/down scroll sa Employees */
+.view[data-view="clerks"] .table-scroll {
+  max-height: 65vh;
+  overflow: auto;
+}
+.view[data-view="clerks"] .table-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+/* Naiiwan sa taas ang column headers habang nag-i-scroll */
+.view[data-view="clerks"] .data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
     </style>
     <link rel="stylesheet" href="../css/soa.css?v=5">
   </head>
